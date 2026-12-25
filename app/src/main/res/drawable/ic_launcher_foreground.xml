@@ -3,10 +3,58 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Clipped Gabagool slice base + marbling -->
+    <group>
+        <clip-path android:pathData="M54,25 C66,24 78,31 82,42 C86,53 83,67 74,75 C65,83 50,85 40,80 C29,75 23,63 25,51 C27,38 40,26 54,25 Z" />
+        <path
+            android:fillColor="#B23B3B"
+            android:pathData="M0,0 h108 v108 h-108 z" />
+        <path
+            android:fillColor="#F6DCD0"
+            android:pathData="M32,38 C40,32 46,40 54,33 C57,31 60,33 57,36 C50,43 40,44 32,38 Z" />
+        <path
+            android:fillColor="#F6DCD0"
+            android:pathData="M38,73 C46,69 54,76 68,70 C66,77 50,82 38,73 Z" />
+        <path
+            android:fillColor="#F6DCD0"
+            android:pathData="M67,40 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" />
+    </group>
+
+    <!-- Outline -->
     <path
-        android:fillColor="#34D399"
-        android:pathData="M54,24 C37.43,24 24,37.43 24,54 C24,70.57 37.43,84 54,84 C70.57,84 84,70.57 84,54 L66,54 C66,60.63 60.63,66 54,66 C47.37,66 42,60.63 42,54 C42,47.37 47.37,42 54,42 C58.12,42 61.76,44.08 63.92,47.25 L78.84,37.24 C73.45,29.24 64.34,24 54,24 Z" />
+        android:pathData="M54,25 C66,24 78,31 82,42 C86,53 83,67 74,75 C65,83 50,85 40,80 C29,75 23,63 25,51 C27,38 40,26 54,25 Z"
+        android:strokeColor="#6E1F22"
+        android:strokeWidth="3.5" />
+
+    <!-- Eyes -->
     <path
-        android:fillColor="#F59E0B"
-        android:pathData="M54,50 h30 v8 h-30 z" />
+        android:fillColor="#2A0E10"
+        android:pathData="M39,52 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" />
+    <path
+        android:fillColor="#2A0E10"
+        android:pathData="M61,52 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" />
+
+    <!-- Eye highlights -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43.1,50.5 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M65.1,50.5 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0 Z" />
+
+    <!-- Smile -->
+    <path
+        android:pathData="M47,61 C50,66 58,66 61,61"
+        android:strokeColor="#2A0E10"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+
+    <!-- Rosy cheeks -->
+    <path
+        android:fillColor="#F28B82"
+        android:pathData="M31.5,60 a4.5,2.5 0 1,0 9,0 a4.5,2.5 0 1,0 -9,0 Z" />
+    <path
+        android:fillColor="#F28B82"
+        android:pathData="M67.5,60 a4.5,2.5 0 1,0 9,0 a4.5,2.5 0 1,0 -9,0 Z" />
 </vector>
