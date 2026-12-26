@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.R
 import com.gabagool.app.domain.MathExpressionParser
 import com.gabagool.app.domain.TrendPoint
@@ -60,9 +59,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import kotlin.math.max
-import kotlin.math.min
-import kotlinx.coroutines.flow.map
 
 @Composable
 fun WeightScreen(viewModel: GabagoolViewModel) {
@@ -113,7 +109,7 @@ fun WeightScreen(viewModel: GabagoolViewModel) {
             )
             if (weightKg != null && !isPlausible) {
                 Text(
-                    text = "That doesn't look like a body weight in ${weightUnit.symbol}.",
+                    text = "Out of range (${weightUnit.symbol}).",
                     style = MaterialTheme.typography.bodySmall,
                     color = OverRed,
                     modifier = Modifier.padding(top = 6.dp)
@@ -123,7 +119,7 @@ fun WeightScreen(viewModel: GabagoolViewModel) {
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("Note (salty dinner, post-run)") },
+                    label = { Text("Note") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -190,7 +186,7 @@ fun WeightScreen(viewModel: GabagoolViewModel) {
         if (analytics.entries.isEmpty()) {
             item {
                 Text(
-                    text = "None yet. Step on the scale whenever you like, skipped days are fine.",
+                    text = "No weigh-ins yet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = InkSoft
                 )
@@ -236,7 +232,7 @@ private fun WeightTrendChart(
             .padding(top = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("Trend line, scale readings as dots", style = MaterialTheme.typography.bodySmall)
+        Text("Trend & scale", style = MaterialTheme.typography.bodySmall)
         Text(
             text = "${UnitConverter.formatWeight(rawKg.min(), weightUnit)} to ${UnitConverter.formatWeight(rawKg.max(), weightUnit)}",
             style = MaterialTheme.typography.bodySmall

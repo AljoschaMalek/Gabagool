@@ -47,11 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.R
 import com.gabagool.app.data.db.FoodItemEntity
 import com.gabagool.app.data.db.FoodLogEntity
@@ -590,7 +588,6 @@ private fun QuickEstimateDialog(
                     value = label,
                     onValueChange = { label = it },
                     label = { Text(stringResource(R.string.label_name)) },
-                    placeholder = { Text("e.g. Döner, Restaurant Pasta") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -685,12 +682,6 @@ private fun KitchenScaleBowlDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.bowl_mode_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 if (bowlItems.isEmpty()) {
                     OutlinedTextField(
                         value = tareText,
@@ -704,7 +695,7 @@ private fun KitchenScaleBowlDialog(
                     )
                 } else {
                     Text(
-                        text = "Current scale weight: ${lastReading.roundToInt()} g",
+                        text = "Scale: ${lastReading.roundToInt()} g",
                         style = MaterialTheme.typography.labelLarge,
                         color = Oxblood
                     )
@@ -713,7 +704,7 @@ private fun KitchenScaleBowlDialog(
                 OutlinedTextField(
                     value = foodQuery,
                     onValueChange = { foodQuery = it },
-                    label = { Text("Pick next ingredient (alias or name)") },
+                    label = { Text("Ingredient") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -810,12 +801,6 @@ private fun MacroSolverDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.solver_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 if (suggestions.isEmpty()) {
                     Text(stringResource(if (nothingLeft) R.string.solver_budget_met else R.string.solver_empty))
                 } else {
@@ -895,7 +880,7 @@ private fun MealPresetsDialog(
 
                 if (presets.isEmpty()) {
                     Text(
-                        text = "No meal presets yet. Log your standard breakfast or bowl, then save it below.",
+                        text = "No presets yet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -934,7 +919,7 @@ private fun MealPresetsDialog(
                         OutlinedTextField(
                             value = newPresetName,
                             onValueChange = { newPresetName = it },
-                            label = { Text("Save this day as preset") },
+                            label = { Text("Preset name") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )

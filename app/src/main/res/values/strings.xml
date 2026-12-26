@@ -34,34 +34,27 @@
     <string name="action_close">Close</string>
 
     <!-- Quick Estimate -->
-    <string name="quick_estimate_title">Quick estimate</string>
-    <string name="label_name">Label</string>
-    <string name="label_protein_opt">Protein (g, optional)</string>
-    <string name="label_carbs_opt">Carbs (g, optional)</string>
-    <string name="label_fat_opt">Fat (g, optional)</string>
-    <string name="label_fiber_opt">Fiber (g, optional)</string>
+    <string name="quick_estimate_title">Quick Estimate</string>
+    <string name="label_name">Name</string>
 
     <!-- Kitchen Scale / Bowl Mode -->
-    <string name="bowl_mode_title">Kitchen Scale Bowl Mode</string>
-    <string name="bowl_mode_subtitle">No need to hit tare. Enter cumulative scale weights (e.g. 250 → 310 → 325).</string>
-    <string name="bowl_tare_weight">Starting Bowl / Tare (g)</string>
-    <string name="bowl_current_reading">New Scale Reading (g)</string>
-    <string name="bowl_add_item">Add Reading</string>
-    <string name="bowl_log_all">Log Entire Bowl</string>
+    <string name="bowl_mode_title">Bowl</string>
+    <string name="bowl_tare_weight">Start (g)</string>
+    <string name="bowl_current_reading">Reading (g)</string>
+    <string name="bowl_log_all">Log Bowl</string>
 
     <!-- Macro Solver -->
-    <string name="solver_title">What Fits Remaining Macros?</string>
-    <string name="solver_subtitle">Exact combos from your staple foods to hit today\'s remaining target.</string>
-    <string name="solver_empty">Nothing fits. Turn on \"Use in Macro Solver\" for more foods in the Foods tab.</string>
-    <string name="solver_log_combo">Log Combo</string>
+    <string name="solver_title">Macro Solver</string>
+    <string name="solver_empty">No matches. Tag staples in Foods.</string>
+    <string name="solver_budget_met">Budget full.</string>
+    <string name="solver_log_combo">Log</string>
 
     <!-- Barcode Scanner -->
     <string name="scanner_title">Barcode Scanner</string>
-    <string name="scanner_hint">Point camera at EAN/UPC barcode (checks local DB first, then Open Food Facts)</string>
-    <string name="scanner_manual_ean">Or enter barcode manually</string>
+    <string name="scanner_manual_ean">Barcode / EAN</string>
     <string name="scanner_lookup">Lookup</string>
-    <string name="scanner_camera_permission">Camera permission is needed to scan barcodes.</string>
-    <string name="scanner_grant_permission">Grant Camera Permission</string>
+    <string name="scanner_camera_permission">Camera permission required.</string>
+    <string name="scanner_grant_permission">Allow Camera</string>
 
     <!-- Foods & Recipes -->
     <string name="foods_search_hint">Search name or alias</string>
@@ -70,72 +63,61 @@
     <string name="foods_tab_presets">Presets</string>
     <string name="food_add_new">New Food</string>
     <string name="food_edit">Edit Food</string>
-    <string name="food_name_en">Name (English)</string>
-    <string name="food_name_de">German Name (optional)</string>
-    <string name="food_aliases">Shorthand Aliases (comma-separated, e.g. mq, quark)</string>
-    <string name="food_brand">Brand / Store (optional)</string>
-    <string name="food_barcode">Barcode / EAN (optional)</string>
-    <string name="food_per_100g">Nutrition per 100g</string>
-    <string name="food_default_portion_label">Default Unit Label (e.g. tub, scoop, piece)</string>
-    <string name="food_default_portion_grams">Grams per Default Unit</string>
+    <string name="food_name_en">Name</string>
+    <string name="food_name_de">German Name</string>
+    <string name="food_aliases">Aliases (e.g. mq, quark)</string>
+    <string name="food_brand">Brand</string>
+    <string name="food_per_100g">Per 100g</string>
     <string name="food_solver_staple">Use in Macro Solver</string>
-    <string name="food_retroactive_adjust">Retroactively recalculate past logs if unit or macros change</string>
-    <string name="food_retroactive_hint">Keeps past logs aligned when you fix a portion weight or nutrition label.</string>
 
     <!-- Batch Cook Recipes -->
-    <string name="recipe_new">New Batch-Cook Recipe</string>
+    <string name="recipe_new">New Recipe</string>
     <string name="recipe_name">Recipe Name</string>
-    <string name="recipe_cooked_weight">Final Cooked Pot Weight (g)</string>
-    <string name="recipe_cooked_hint">Leave blank to use sum of raw ingredients. Weigh the finished pot so you can log any scoop in grams.</string>
-    <string name="recipe_add_ingredient">Add Ingredient</string>
+    <string name="recipe_cooked_weight">Cooked weight (g, optional)</string>
 
     <!-- Weight & TDEE -->
     <string name="weight_trend_label">Trend</string>
-    <string name="weight_latest_label">Last on the scale</string>
-    <string name="weight_tdee_label">Daily burn (TDEE)</string>
-    <string name="weight_tdee_insufficient">Daily burn shows up after about 10 days with 4 weigh-ins and 5 logged days.</string>
+    <string name="weight_latest_label">Scale</string>
+    <string name="weight_tdee_label">Est. TDEE</string>
+    <string name="weight_tdee_insufficient">Needs ~10 days of weigh-ins &amp; logs.</string>
 
     <!-- Reminders -->
     <string name="reminders_title">Reminders</string>
     <string name="reminder_add">New Reminder</string>
-    <string name="reminder_title_hint">Title (e.g. Drink Water, Weigh-in, Fiber)</string>
-    <string name="reminder_body_hint">Notification message</string>
+    <string name="reminder_edit">Edit Reminder</string>
+    <string name="reminder_title_hint">Title</string>
+    <string name="reminder_body_hint">Message</string>
     <string name="reminder_channel_name">Gabagool Reminders</string>
-    <string name="reminder_channel_desc">Custom recurring reminders for habits, meals, and check-ins.</string>
-    <string name="reminder_permission_needed">Allow notifications so reminders can alert you.</string>
+    <string name="reminder_channel_desc">Recurring reminders.</string>
+    <string name="reminder_permission_needed">Enable notifications</string>
 
     <!-- Settings & Backup -->
     <string name="settings_targets">Daily Targets</string>
     <string name="settings_daily_kcal">Daily Target</string>
-    <string name="settings_maintenance_kcal">Maintenance Target</string>
-    <string name="settings_protein_g">Protein Target (g)</string>
-    <string name="settings_fiber_g">Fiber Target (g)</string>
-    <string name="settings_rollover_hour">Day Rollover Hour (0–6 AM)</string>
+    <string name="settings_maintenance_kcal">Maintenance</string>
+    <string name="settings_protein_g">Protein (g)</string>
+    <string name="settings_fiber_g">Fiber (g)</string>
+    <string name="settings_rollover_hour">Day rollover hour (0–6 AM)</string>
     <string name="settings_display">Display &amp; Units</string>
-    <string name="settings_rpg_hud">RPG names (Armor, Hunger Shield)</string>
-    <string name="settings_weight_unit">Body Weight Unit</string>
-    <string name="settings_food_unit">Food Mass Unit</string>
-    <string name="settings_energy_unit">Energy Unit</string>
-    <string name="settings_unit_compat_note">All history is stored in canonical metric units (g, kg, kcal) so switching units converts all past logs cleanly.</string>
+    <string name="settings_rpg_hud">RPG labels</string>
+    <string name="settings_weight_unit">Weight</string>
+    <string name="settings_food_unit">Food Mass</string>
+    <string name="settings_energy_unit">Energy</string>
     <string name="settings_backup_title">Backup</string>
-    <string name="settings_export_json">Export JSON Backup</string>
-    <string name="settings_import_json">Import JSON Backup</string>
     <string name="settings_version_fmt">Schema v%1$d • App %2$s</string>
 
     <!-- Facts labels -->
     <string name="facts_day_title">Gabagool Facts</string>
     <string name="facts_weight_title">Weight Facts</string>
     <string name="ingredients_fmt">Ingredients (%1$d)</string>
-    <string name="ingredients_empty">Nothing logged yet. Type \"mq 250\" or \"hf 80\" above, or scan a barcode.</string>
-    <string name="quick_add_no_match">No food matches \"%1$s\". Try Estimate, or add it in the Foods tab.</string>
+    <string name="ingredients_empty">Nothing logged yet.</string>
+    <string name="quick_add_no_match">No match for \"%1$s\".</string>
     <string name="maintenance_on">Maintenance on</string>
     <string name="maintenance_off">Maintenance off</string>
     <string name="action_new">New</string>
     <string name="action_remove">Remove</string>
     <string name="action_delete_confirm">Really delete?</string>
-    <string name="solver_budget_met">Today\'s budget is used up, so there is nothing left to fill.</string>
-    <string name="reminder_edit">Edit Reminder</string>
-    <string name="import_confirm_title">Replace everything?</string>
-    <string name="import_confirm_body">Importing swaps all foods, logs, weigh-ins, reminders and settings on this phone for the ones in the backup. Export first if you want to keep what is here.</string>
+    <string name="import_confirm_title">Replace local data?</string>
+    <string name="import_confirm_body">Overwrites all foods, logs, weigh-ins, reminders, and settings with the backup file.</string>
     <string name="import_confirm_action">Replace</string>
 </resources>

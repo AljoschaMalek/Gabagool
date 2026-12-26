@@ -57,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.BuildConfig
 import com.gabagool.app.R
 import com.gabagool.app.data.db.DatabaseMigrations
@@ -79,8 +78,6 @@ import com.gabagool.app.ui.theme.LabelPaper
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(viewModel: GabagoolViewModel) {
@@ -148,7 +145,7 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
 
                 if (reminders.isEmpty()) {
                     Text(
-                        text = "None yet. Set one for weigh-ins, water, fiber or anything else.",
+                        text = "No reminders.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -297,12 +294,6 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
                     options = EnergyUnit.entries.map { it.name to it.symbol },
                     selected = settings.energyUnit,
                     onSelect = { u -> viewModel.updateSettings { it.copy(energyUnit = u) } }
-                )
-
-                Text(
-                    text = stringResource(R.string.settings_unit_compat_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

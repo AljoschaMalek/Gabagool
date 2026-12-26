@@ -41,10 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.R
 import com.gabagool.app.data.db.FoodItemEntity
 import com.gabagool.app.domain.EnergyUnit
@@ -67,7 +65,6 @@ import com.gabagool.app.ui.theme.Oxblood
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.map
 
 @Composable
 fun FoodsScreen(viewModel: GabagoolViewModel) {
@@ -140,9 +137,9 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
                 item {
                     Text(
                         text = when {
-                            searchQuery.isNotBlank() -> "Nothing matches \"$searchQuery\". Tap New to add it."
-                            selectedTab == 1 -> "No recipes yet. Tap New, add the raw ingredients and weigh the finished pot."
-                            else -> "No foods yet. Tap New to add one."
+                            searchQuery.isNotBlank() -> "No match for \"$searchQuery\"."
+                            selectedTab == 1 -> "No recipes yet."
+                            else -> "No foods yet."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkSoft
@@ -173,7 +170,7 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
             if (mealPresets.isEmpty()) {
                 item {
                     Text(
-                        text = "No presets yet. On the Today tab, log a meal and save the day under Presets.",
+                        text = "No presets yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkSoft
                     )
@@ -318,7 +315,7 @@ private fun QuickPortionLogDialog(
                 OutlinedTextField(
                     value = quantityText,
                     onValueChange = { quantityText = it },
-                    label = { Text(if (usePortion && hasPortion) "Count (math ok: 1.5, 3/2)" else "Grams (math ok: 500/3, 120+45)") },
+                    label = { Text(if (usePortion && hasPortion) "Count" else "Grams") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -515,23 +512,23 @@ private fun FoodEditorDialog(
                 if (initial != null) {
                     HorizontalDivider()
                     Text(
-                        text = "If numbers changed, past logs should",
+                        text = "Past logs",
                         style = MaterialTheme.typography.labelMedium,
                         color = Oxblood
                     )
                     RetroPolicyRow(
                         selected = policy == RetroactiveUnitPolicy.KEEP_CANONICAL_GRAMS,
-                        title = "keep their grams and get the new nutrition",
+                        title = "Keep grams, update macros",
                         onClick = { policy = RetroactiveUnitPolicy.KEEP_CANONICAL_GRAMS }
                     )
                     RetroPolicyRow(
                         selected = policy == RetroactiveUnitPolicy.RECALCULATE_CANONICAL_GRAMS,
-                        title = "keep their count (2 scoops) and get new grams",
+                        title = "Keep count, recalc grams",
                         onClick = { policy = RetroactiveUnitPolicy.RECALCULATE_CANONICAL_GRAMS }
                     )
                     RetroPolicyRow(
                         selected = policy == RetroactiveUnitPolicy.KEEP_SNAPSHOT_UNCHANGED,
-                        title = "stay exactly as they are",
+                        title = "Leave unchanged",
                         onClick = { policy = RetroactiveUnitPolicy.KEEP_SNAPSHOT_UNCHANGED }
                     )
                 }
@@ -634,7 +631,6 @@ private fun BatchRecipeDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.recipe_name)) },
-                    placeholder = { Text("e.g. Chicken Chili Pot") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -642,7 +638,6 @@ private fun BatchRecipeDialog(
                     value = cookedYieldText,
                     onValueChange = { cookedYieldText = it },
                     label = { Text(stringResource(R.string.recipe_cooked_weight)) },
-                    supportingText = { Text(stringResource(R.string.recipe_cooked_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

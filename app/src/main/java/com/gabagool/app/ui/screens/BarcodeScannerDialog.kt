@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,7 +73,6 @@ import java.math.RoundingMode
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.launch
 
 @Composable
 fun BarcodeScannerDialog(
@@ -140,12 +138,6 @@ fun BarcodeScannerDialog(
 
                 when (state) {
                     BarcodeUiState.Idle -> {
-                        Text(
-                            text = stringResource(R.string.scanner_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
                         if (hasCameraPermission) {
                             CameraBarcodePreview(
                                 onBarcodeDetected = { code -> onLookupBarcode(code) }
@@ -218,7 +210,7 @@ fun BarcodeScannerDialog(
 
                     is BarcodeUiState.NotFound -> {
                         Text(
-                            text = "Barcode ${state.barcode} wasn't found in local DB or Open Food Facts. Add it once and it will be cached locally:",
+                            text = "${state.barcode} not found. Add manually:",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         ScannedFoodReviewForm(
@@ -240,7 +232,7 @@ fun BarcodeScannerDialog(
 
                     is BarcodeUiState.Error -> {
                         Text(
-                            text = "Lookup failed (${state.message}). You can still add barcode ${state.barcode} locally:",
+                            text = "Lookup failed (${state.message}). Add manually:",
                             color = MaterialTheme.colorScheme.error
                         )
                         ScannedFoodReviewForm(
@@ -292,7 +284,7 @@ private fun ScannedFoodReviewForm(
         )
         if (initialFood.source == "OPEN_FOOD_FACTS" && initialFood.kcalPer100g <= 0.0) {
             Text(
-                text = "This entry has no calories on record. Copy them from the pack before saving.",
+                text = "Missing calories — check pack.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
