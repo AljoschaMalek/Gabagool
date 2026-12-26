@@ -9,6 +9,8 @@ package com.gabagool.app.domain
  *  - "ei 3"           -> query="ei", amount=3.0, unitHint=null
  *  - "mq 250g"        -> query="mq", amount=250.0, unitHint=UnitHint.GRAMS
  *  - "oats 2oz"       -> query="oats", amount=2.0, unitHint=UnitHint.OUNCES
+ *  - "kart 1.5kg"     -> query="kart", amount=1500.0, unitHint=UnitHint.GRAMS
+ *  - "mq 500 / 3 g"   -> query="mq", amount=166.666..., unitHint=UnitHint.GRAMS
  */
 data class ParsedQuickAdd(
     val query: String,
@@ -25,6 +27,12 @@ enum class UnitHint {
 
 object QuickAddParser {
 
+    private const val PORTION_COUNT_LIMIT = 10.0
+    private const val SPOON_COUNT_LIMIT = 4.0
+    private const val SPOON_PORTION_MAX_GRAMS = 20.0
+    private const val OPERATORS = "+-*/("
+    private val UNIT_WORDS = setOf("g", "kg", "ml", "oz", "x")
+
     fun parse(rawInput: String): ParsedQuickAdd {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return ParsedQuickAdd("", null, UnitHint.AUTO)
@@ -34,12 +42,11 @@ object QuickAddParser {
             return ParsedQuickAdd(query = tokens[0], amount = null, unitHint = UnitHint.AUTO)
         }
 
-        // Check if the last token is a quantity / math expression (optionally with unit suffix)
-        val lastToken = tokens.last()
-        val parsedTail = parseQuantityToken(lastToken)
-        if (parsedTail != null) {
-            val query = tokens.dropLast(1).joinToString(" ").trim()
-            return ParsedQuickAdd(query = query, amount = parsedTail.first, unitHint = parsedTail.second)
+        // Longest quantity at the end wins, so "mq 500 / 3" and "mq 250 g" work with spaces too.
+        for (start in 1 until tokens.size) {
+            val tail = parseQuantityTokens(tokens.drop(start)) ?: continue
+            val query = tokens.take(start).joinToString(" ")
+            return ParsedQuickAdd(query = query, amount = tail.first, unitHint = tail.second)
         }
 
         // Check if the first token is a quantity (e.g., "250g mq" or "3 ei")
@@ -115,7 +122,10 @@ object QuickAddParser {
             UnitHint.AUTO -> {
                 // Small numbers (<= 10) on foods with a custom portion default to portion count (e.g. "ei 3", "whey 1.5").
                 // Larger numbers (> 10) default to mass (e.g. "mq 250", "hf 80").
-                if (hasCustomPortion && amount <= 10.0) {
+                // Spoon-sized portions are the exception: "oil 10" means 10 g, not 10 tablespoons.
+                val isSpoonSized = (defaultPortionGrams ?: 0.0) <= SPOON_PORTION_MAX_GRAMS
+                val portionCountLimit = if (isSpoonSized) SPOON_COUNT_LIMIT else PORTION_COUNT_LIMIT
+                if (hasCustomPortion && amount <= portionCountLimit) {
                     ResolvedQuantity(
                         canonicalGrams = amount * defaultPortionGrams!!,
                         inputQuantity = amount,
@@ -141,10 +151,22 @@ object QuickAddParser {
         }
     }
 
+    /** Joins spaced-out tokens, but only across an operator or before a unit, so "omega 3 2" never becomes 32. */
+    private fun parseQuantityTokens(tokens: List<String>): Pair<Double, UnitHint>? {
+        val joinable = tokens.zipWithNext().all { (left, right) ->
+            left.last() in OPERATORS || right.first() in "+-*/)" || right.lowercase() in UNIT_WORDS
+        }
+        return if (joinable) parseQuantityToken(tokens.joinToString("")) else null
+    }
+
     private fun parseQuantityToken(token: String): Pair<Double, UnitHint>? {
         val lower = token.lowercase()
+        if (lower.endsWith("kg") && lower.length > 2) {
+            val kilos = MathExpressionParser.evaluate(lower.dropLast(2)) ?: return null
+            return if (kilos > 0.0) kilos * 1000.0 to UnitHint.GRAMS else null
+        }
         val (expr, hint) = when {
-            lower.endsWith("g") && lower.length > 1 && !lower.endsWith("kg") ->
+            lower.endsWith("g") && lower.length > 1 ->
                 lower.dropLast(1) to UnitHint.GRAMS
             lower.endsWith("ml") && lower.length > 2 ->
                 lower.dropLast(2) to UnitHint.GRAMS

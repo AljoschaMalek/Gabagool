@@ -1,6 +1,8 @@
 package com.gabagool.app.data.network
 
+import com.gabagool.app.BuildConfig
 import com.gabagool.app.data.db.FoodItemEntity
+import com.gabagool.app.domain.UnitConverter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -41,11 +43,13 @@ class OpenFoodFactsClient(
 
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "GabagoolAndroid/0.1.0 (https://github.com/AljoschaMalek/Gabagool)")
+            .header("User-Agent", "GabagoolAndroid/${BuildConfig.VERSION_NAME} (https://github.com/AljoschaMalek/Gabagool)")
             .build()
 
         runCatching {
             httpClient.newCall(request).execute().use { response ->
+                // Open Food Facts answers 404 for barcodes it doesn't know. That's a miss, not a failure.
+                if (response.code == 404) return@withContext BarcodeLookupResult.NotFound
                 if (!response.isSuccessful) {
                     return@withContext BarcodeLookupResult.Error("HTTP ${response.code}")
                 }
@@ -73,7 +77,9 @@ class OpenFoodFactsClient(
 
         val nutriments = product["nutriments"]?.jsonObject ?: JsonObject(emptyMap())
         val kcal = nutriments.doubleOrNull("energy-kcal_100g")
-            ?: nutriments.doubleOrNull("energy-kj_100g")?.div(4.184)
+            ?: nutriments.doubleOrNull("energy-kj_100g")?.div(UnitConverter.KJ_PER_KCAL)
+            // Older entries only carry the plain "energy" field, which is always in kJ.
+            ?: nutriments.doubleOrNull("energy_100g")?.div(UnitConverter.KJ_PER_KCAL)
             ?: 0.0
         val protein = nutriments.doubleOrNull("proteins_100g") ?: 0.0
         val carbs = nutriments.doubleOrNull("carbohydrates_100g") ?: 0.0

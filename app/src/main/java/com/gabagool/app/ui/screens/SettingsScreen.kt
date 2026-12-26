@@ -2,10 +2,15 @@ package com.gabagool.app.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,23 +20,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddAlert
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,23 +47,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.BuildConfig
 import com.gabagool.app.R
 import com.gabagool.app.data.db.DatabaseMigrations
 import com.gabagool.app.data.db.ReminderEntity
 import com.gabagool.app.domain.EnergyUnit
 import com.gabagool.app.domain.FoodMassUnit
+import com.gabagool.app.domain.UnitConverter
 import com.gabagool.app.domain.WeightUnit
 import com.gabagool.app.ui.GabagoolViewModel
-import com.gabagool.app.ui.theme.EmeraldPrimary
+import com.gabagool.app.ui.components.InkButton
+import com.gabagool.app.ui.components.InkOutlineButton
+import com.gabagool.app.ui.components.InkTabs
+import com.gabagool.app.ui.components.LabelDialog
+import com.gabagool.app.ui.components.OutlineWidth
+import com.gabagool.app.ui.components.Section
+import com.gabagool.app.ui.theme.Ink
+import com.gabagool.app.ui.theme.InkSoft
+import com.gabagool.app.ui.theme.LabelPaper
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(viewModel: GabagoolViewModel) {
@@ -89,19 +108,26 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
         if (uri != null) viewModel.exportBackupToUri(uri)
     }
 
+    var pendingImport by remember { mutableStateOf<Uri?>(null) }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) viewModel.importBackupFromUri(uri)
+        pendingImport = uri
     }
 
-    var dailyKcalText by remember(settings.dailyTargetKcal) { mutableStateOf(settings.dailyTargetKcal.toString()) }
-    var maintKcalText by remember(settings.maintenanceKcal) { mutableStateOf(settings.maintenanceKcal.toString()) }
+    val energyUnit = settings.energyUnitEnum()
+    var dailyKcalText by remember(settings.dailyTargetKcal, energyUnit) {
+        mutableStateOf(UnitConverter.energyValue(settings.dailyTargetKcal.toDouble(), energyUnit))
+    }
+    var maintKcalText by remember(settings.maintenanceKcal, energyUnit) {
+        mutableStateOf(UnitConverter.energyValue(settings.maintenanceKcal.toDouble(), energyUnit))
+    }
     var proteinText by remember(settings.proteinTargetG) { mutableStateOf(settings.proteinTargetG.toString()) }
     var fiberText by remember(settings.fiberTargetG) { mutableStateOf(settings.fiberTargetG.toString()) }
     var rolloverText by remember(settings.rolloverHour) { mutableStateOf(settings.rolloverHour.toString()) }
 
     var showReminderDialog by remember { mutableStateOf(false) }
+    var editingReminder by remember { mutableStateOf<ReminderEntity?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -110,274 +136,242 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
     ) {
         // Generic Reminders Section
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            Section(stringResource(R.string.reminders_title)) {
+                if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    InkOutlineButton(
+                        onClick = { notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = stringResource(R.string.reminders_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Button(onClick = { showReminderDialog = true }) {
-                            Icon(Icons.Default.AddAlert, null, Modifier.size(16.dp))
-                            Text(" Add")
-                        }
+                        Text(stringResource(R.string.reminder_permission_needed))
                     }
+                }
 
-                    if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        OutlinedButton(
-                            onClick = { notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                            modifier = Modifier.fillMaxWidth()
+                if (reminders.isEmpty()) {
+                    Text(
+                        text = "None yet. Set one for weigh-ins, water, fiber or anything else.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    reminders.forEach { reminder ->
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(stringResource(R.string.reminder_permission_needed))
-                        }
-                    }
-
-                    if (reminders.isEmpty()) {
-                        Text(
-                            text = "Create generic recurring reminders for anything (weigh-in, hydration, fiber, meals, supplements).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        reminders.forEach { reminder ->
-                            HorizontalDivider()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(onClickLabel = "Edit") { editingReminder = reminder }
+                                    .padding(vertical = 4.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${String.format(Locale.US, "%02d:%02d", reminder.hour, reminder.minute)} · ${reminder.title}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    if (reminder.message.isNotBlank()) {
-                                        Text(
-                                            text = reminder.message,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = formatDaysMask(reminder.daysOfWeekMask),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldPrimary
-                                    )
-                                }
-                                Switch(
-                                    checked = reminder.enabled,
-                                    onCheckedChange = { viewModel.toggleReminder(reminder, it) }
+                                Text(
+                                    text = "${String.format(Locale.US, "%02d:%02d", reminder.hour, reminder.minute)}  ${reminder.title}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                IconButton(onClick = { viewModel.deleteReminder(reminder) }) {
-                                    Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
-                                }
+                                Text(
+                                    text = listOf(formatDaysMask(reminder.daysOfWeekMask), reminder.message)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSoft
+                                )
+                            }
+                            Switch(
+                                checked = reminder.enabled,
+                                onCheckedChange = { viewModel.toggleReminder(reminder, it) }
+                            )
+                            IconButton(onClick = { viewModel.deleteReminder(reminder) }) {
+                                Icon(Icons.Default.Delete, "Delete reminder", Modifier.size(18.dp), tint = InkSoft)
                             }
                         }
                     }
+                }
+                InkOutlineButton(onClick = { showReminderDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.reminder_add))
                 }
             }
         }
 
         // Daily Targets & Rollover
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_targets),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = dailyKcalText,
-                            onValueChange = { dailyKcalText = it },
-                            label = { Text(stringResource(R.string.settings_daily_kcal)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = maintKcalText,
-                            onValueChange = { maintKcalText = it },
-                            label = { Text(stringResource(R.string.settings_maintenance_kcal)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = proteinText,
-                            onValueChange = { proteinText = it },
-                            label = { Text(stringResource(R.string.settings_protein_g)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = fiberText,
-                            onValueChange = { fiberText = it },
-                            label = { Text(stringResource(R.string.settings_fiber_g)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+            Section(stringResource(R.string.settings_targets)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = rolloverText,
-                        onValueChange = { rolloverText = it },
-                        label = { Text(stringResource(R.string.settings_rollover_hour)) },
+                        value = dailyKcalText,
+                        onValueChange = { dailyKcalText = it },
+                        label = { Text("${stringResource(R.string.settings_daily_kcal)} (${energyUnit.symbol})") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     )
-                    Button(
-                        onClick = {
-                            viewModel.updateSettings { cur ->
-                                cur.copy(
-                                    dailyTargetKcal = dailyKcalText.toIntOrNull()?.coerceIn(800, 8000) ?: cur.dailyTargetKcal,
-                                    maintenanceKcal = maintKcalText.toIntOrNull()?.coerceIn(800, 8000) ?: cur.maintenanceKcal,
-                                    proteinTargetG = proteinText.toIntOrNull()?.coerceIn(20, 400) ?: cur.proteinTargetG,
-                                    fiberTargetG = fiberText.toIntOrNull()?.coerceIn(5, 150) ?: cur.fiberTargetG,
-                                    rolloverHour = rolloverText.toIntOrNull()?.coerceIn(0, 6) ?: cur.rolloverHour
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Save Targets")
-                    }
+                    OutlinedTextField(
+                        value = maintKcalText,
+                        onValueChange = { maintKcalText = it },
+                        label = { Text("${stringResource(R.string.settings_maintenance_kcal)} (${energyUnit.symbol})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = proteinText,
+                        onValueChange = { proteinText = it },
+                        label = { Text(stringResource(R.string.settings_protein_g)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = fiberText,
+                        onValueChange = { fiberText = it },
+                        label = { Text(stringResource(R.string.settings_fiber_g)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = rolloverText,
+                    onValueChange = { rolloverText = it },
+                    label = { Text(stringResource(R.string.settings_rollover_hour)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                InkButton(
+                    onClick = {
+                        viewModel.updateSettings { cur ->
+                            cur.copy(
+                                dailyTargetKcal = energyFieldToKcal(dailyKcalText, energyUnit) ?: cur.dailyTargetKcal,
+                                maintenanceKcal = energyFieldToKcal(maintKcalText, energyUnit) ?: cur.maintenanceKcal,
+                                proteinTargetG = proteinText.trim().toIntOrNull()?.coerceIn(20, 400) ?: cur.proteinTargetG,
+                                fiberTargetG = fiberText.trim().toIntOrNull()?.coerceIn(5, 150) ?: cur.fiberTargetG,
+                                rolloverHour = rolloverText.trim().toIntOrNull()?.coerceIn(0, 6) ?: cur.rolloverHour
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Save Targets")
                 }
             }
         }
 
         // Display & Units (Backwards-Compatible Canonical Conversion)
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            Section(stringResource(R.string.settings_display)) {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_display),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(stringResource(R.string.settings_rpg_hud))
-                        Switch(
-                            checked = settings.rpgHudMode,
-                            onCheckedChange = { enabled ->
-                                viewModel.updateSettings { it.copy(rpgHudMode = enabled) }
-                            }
-                        )
-                    }
-
-                    UnitSelectorRow(
-                        label = stringResource(R.string.settings_weight_unit),
-                        options = WeightUnit.entries.map { it.name to it.symbol },
-                        selected = settings.weightUnit,
-                        onSelect = { u -> viewModel.updateSettings { it.copy(weightUnit = u) } }
-                    )
-
-                    UnitSelectorRow(
-                        label = stringResource(R.string.settings_food_unit),
-                        options = FoodMassUnit.entries.map { it.name to it.symbol },
-                        selected = settings.foodMassUnit,
-                        onSelect = { u -> viewModel.updateSettings { it.copy(foodMassUnit = u) } }
-                    )
-
-                    UnitSelectorRow(
-                        label = stringResource(R.string.settings_energy_unit),
-                        options = EnergyUnit.entries.map { it.name to it.symbol },
-                        selected = settings.energyUnit,
-                        onSelect = { u -> viewModel.updateSettings { it.copy(energyUnit = u) } }
-                    )
-
-                    Text(
-                        text = stringResource(R.string.settings_unit_compat_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(stringResource(R.string.settings_rpg_hud))
+                    Switch(
+                        checked = settings.rpgHudMode,
+                        onCheckedChange = { enabled ->
+                            viewModel.updateSettings { it.copy(rpgHudMode = enabled) }
+                        }
                     )
                 }
+
+                UnitSelectorRow(
+                    label = stringResource(R.string.settings_weight_unit),
+                    options = WeightUnit.entries.map { it.name to it.symbol },
+                    selected = settings.weightUnit,
+                    onSelect = { u -> viewModel.updateSettings { it.copy(weightUnit = u) } }
+                )
+
+                UnitSelectorRow(
+                    label = stringResource(R.string.settings_food_unit),
+                    options = FoodMassUnit.entries.map { it.name to it.symbol },
+                    selected = settings.foodMassUnit,
+                    onSelect = { u -> viewModel.updateSettings { it.copy(foodMassUnit = u) } }
+                )
+
+                UnitSelectorRow(
+                    label = stringResource(R.string.settings_energy_unit),
+                    options = EnergyUnit.entries.map { it.name to it.symbol },
+                    selected = settings.energyUnit,
+                    onSelect = { u -> viewModel.updateSettings { it.copy(energyUnit = u) } }
+                )
+
+                Text(
+                    text = stringResource(R.string.settings_unit_compat_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         // Backup & Data Ownership
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_backup_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { exportLauncher.launch("gabagool-backup-${LocalDate.now()}.json") },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Upload, null, Modifier.size(16.dp))
-                            Text(" Export")
-                        }
-                        OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Download, null, Modifier.size(16.dp))
-                            Text(" Import")
-                        }
+            Section(stringResource(R.string.settings_backup_title)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InkButton(
+                        onClick = { exportLauncher.launch("gabagool-backup-${LocalDate.now()}.json") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Upload, null, Modifier.size(16.dp))
+                        Text(" Export")
                     }
-                    Text(
-                        text = stringResource(
-                            R.string.settings_version_fmt,
-                            DatabaseMigrations.CURRENT_SCHEMA_VERSION,
-                            BuildConfig.VERSION_NAME
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    InkOutlineButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Download, null, Modifier.size(16.dp))
+                        Text(" Import")
+                    }
                 }
+                Text(
+                    text = stringResource(
+                        R.string.settings_version_fmt,
+                        DatabaseMigrations.CURRENT_SCHEMA_VERSION,
+                        BuildConfig.VERSION_NAME
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         item { Spacer(Modifier.height(24.dp)) }
     }
 
+    pendingImport?.let { uri ->
+        LabelDialog(
+            onDismissRequest = { pendingImport = null },
+            title = stringResource(R.string.import_confirm_title),
+            text = { Text(stringResource(R.string.import_confirm_body)) },
+            confirmButton = {
+                InkButton(onClick = {
+                    viewModel.importBackupFromUri(uri)
+                    pendingImport = null
+                }) { Text(stringResource(R.string.import_confirm_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
+    editingReminder?.let { reminder ->
+        ReminderDialog(
+            initial = reminder,
+            onDismiss = { editingReminder = null },
+            onSave = {
+                viewModel.saveReminder(it)
+                editingReminder = null
+            }
+        )
+    }
+
     if (showReminderDialog) {
-        AddReminderDialog(
+        ReminderDialog(
+            initial = null,
             onDismiss = { showReminderDialog = false },
             onSave = { reminder ->
                 viewModel.saveReminder(reminder)
@@ -386,6 +380,9 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
         )
     }
 }
+
+private fun energyFieldToKcal(text: String, unit: EnergyUnit): Int? =
+    text.trim().toDoubleOrNull()?.let { UnitConverter.displayToKcal(it, unit).roundToInt().coerceIn(800, 8000) }
 
 @Composable
 private fun UnitSelectorRow(
@@ -400,36 +397,39 @@ private fun UnitSelectorRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { (key, display) ->
-                FilterChip(
-                    selected = selected == key,
-                    onClick = { onSelect(key) },
-                    label = { Text(display) }
-                )
-            }
-        }
+        InkTabs(
+            labels = options.map { it.second },
+            selected = options.indexOfFirst { it.first == selected },
+            onSelect = { onSelect(options[it].first) },
+            modifier = Modifier.width(136.dp)
+        )
     }
 }
 
 @Composable
-private fun AddReminderDialog(
+private fun ReminderDialog(
+    initial: ReminderEntity?,
     onDismiss: () -> Unit,
     onSave: (ReminderEntity) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var hourText by remember { mutableStateOf("08") }
-    var minuteText by remember { mutableStateOf("30") }
-    var daysMask by remember { mutableIntStateOf(127) }
+    var title by remember { mutableStateOf(initial?.title.orEmpty()) }
+    var message by remember { mutableStateOf(initial?.message.orEmpty()) }
+    var hourText by remember { mutableStateOf(String.format(Locale.US, "%02d", initial?.hour ?: 8)) }
+    var minuteText by remember { mutableStateOf(String.format(Locale.US, "%02d", initial?.minute ?: 30)) }
+    var daysMask by remember { mutableIntStateOf(initial?.daysOfWeekMask ?: 127) }
+    val hour = hourText.trim().toIntOrNull()?.takeIf { it in 0..23 }
+    val minute = minuteText.trim().toIntOrNull()?.takeIf { it in 0..59 }
 
     val dayLabels = listOf("M" to 1, "T" to 2, "W" to 4, "T" to 8, "F" to 16, "S" to 32, "S" to 64)
 
-    AlertDialog(
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.reminder_add)) },
+        title = stringResource(if (initial == null) R.string.reminder_add else R.string.reminder_edit),
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -448,6 +448,7 @@ private fun AddReminderDialog(
                     OutlinedTextField(
                         value = hourText,
                         onValueChange = { hourText = it },
+                        isError = hour == null,
                         label = { Text("Hour (0-23)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -456,6 +457,7 @@ private fun AddReminderDialog(
                     OutlinedTextField(
                         value = minuteText,
                         onValueChange = { minuteText = it },
+                        isError = minute == null,
                         label = { Text("Min (0-59)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -463,37 +465,44 @@ private fun AddReminderDialog(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    Modifier
+                        .fillMaxWidth()
+                        .border(OutlineWidth, Ink)
                 ) {
                     dayLabels.forEach { (label, bit) ->
                         val active = (daysMask and bit) != 0
-                        FilterChip(
-                            selected = active,
-                            onClick = { daysMask = daysMask xor bit },
-                            label = { Text(label) }
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .background(if (active) Ink else Color.Transparent)
+                                .toggleable(value = active, role = Role.Checkbox) { daysMask = daysMask xor bit }
+                                .semantics { contentDescription = formatDaysMask(bit) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, fontWeight = FontWeight.SemiBold, color = if (active) LabelPaper else InkSoft)
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
+            InkButton(
                 onClick = {
-                    val h = hourText.toIntOrNull()?.coerceIn(0, 23) ?: 8
-                    val m = minuteText.toIntOrNull()?.coerceIn(0, 59) ?: 0
+                    if (hour == null || minute == null) return@InkButton
                     onSave(
                         ReminderEntity(
+                            id = initial?.id ?: 0,
                             title = title.trim(),
                             message = message.trim(),
-                            hour = h,
-                            minute = m,
-                            daysOfWeekMask = if (daysMask == 0) 127 else daysMask,
+                            hour = hour,
+                            minute = minute,
+                            daysOfWeekMask = daysMask,
                             enabled = true
                         )
                     )
                 },
-                enabled = title.isNotBlank()
+                enabled = title.isNotBlank() && hour != null && minute != null && daysMask != 0
             ) {
                 Text(stringResource(R.string.action_save))
             }

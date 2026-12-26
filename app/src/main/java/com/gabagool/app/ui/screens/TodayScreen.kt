@@ -1,53 +1,39 @@
 package com.gabagool.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.RestaurantMenu
-import androidx.compose.material.icons.filled.Scale
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,46 +46,59 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.R
 import com.gabagool.app.data.db.FoodItemEntity
 import com.gabagool.app.data.db.FoodLogEntity
 import com.gabagool.app.data.db.MealPresetEntity
 import com.gabagool.app.domain.EnergyUnit
 import com.gabagool.app.domain.FoodMassUnit
-import com.gabagool.app.domain.LogicalDateCalculator
 import com.gabagool.app.domain.MathExpressionParser
 import com.gabagool.app.domain.NutritionCalculator
+import com.gabagool.app.domain.ParsedQuickAdd
 import com.gabagool.app.domain.QuickAddParser
+import com.gabagool.app.domain.SalamiSlices
 import com.gabagool.app.domain.SolverSuggestion
 import com.gabagool.app.domain.UnitConverter
 import com.gabagool.app.domain.UnitHint
 import com.gabagool.app.ui.GabagoolViewModel
 import com.gabagool.app.ui.TodayDashboardState
-import com.gabagool.app.ui.theme.AmberProtein
-import com.gabagool.app.ui.theme.CyanFiber
-import com.gabagool.app.ui.theme.EmeraldPrimary
-import com.gabagool.app.ui.theme.MaintenanceSage
-import com.gabagool.app.ui.theme.RoseOver
-import com.gabagool.app.ui.theme.VioletCarbs
+import com.gabagool.app.ui.components.ActionField
+import com.gabagool.app.ui.components.BigFigure
+import com.gabagool.app.ui.components.FactRow
+import com.gabagool.app.ui.components.FactsLabel
+import com.gabagool.app.ui.components.InkButton
+import com.gabagool.app.ui.components.LabelDialog
+import com.gabagool.app.ui.components.LedgerRow
+import com.gabagool.app.ui.components.Rule
+import com.gabagool.app.ui.components.SalamiBar
+import com.gabagool.app.ui.components.SwipeToRemove
+import com.gabagool.app.ui.components.TextAction
+import com.gabagool.app.ui.theme.Ink
+import com.gabagool.app.ui.theme.InkSoft
+import com.gabagool.app.ui.theme.OverRed
+import com.gabagool.app.ui.theme.Oxblood
+import com.gabagool.app.ui.theme.Paper
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(viewModel: GabagoolViewModel) {
     val state by viewModel.dashboardState.collectAsState()
     val allFoods by viewModel.allFoods.collectAsState()
     val mealPresets by viewModel.mealPresets.collectAsState()
     val barcodeState by viewModel.barcodeState.collectAsState()
+
+    val today by viewModel.today.collectAsState()
 
     var quickInput by remember { mutableStateOf("") }
     var forceGrams by remember { mutableStateOf(false) }
@@ -120,15 +119,23 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
     val energyUnit = state.settings.energyUnitEnum()
     val massUnit = state.settings.foodMassUnitEnum()
 
+    var editingLog by remember { mutableStateOf<FoodLogEntity?>(null) }
+    val logTopMatch = {
+        topMatch?.let { food ->
+            viewModel.logQuickAdd(quickInput, food, forceGrams)
+            quickInput = ""
+            forceGrams = false
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
     ) {
-        // Date Navigation & Maintenance Toggle
         item {
-            DateAndMaintenanceHeader(
+            DayHeader(
                 state = state,
+                today = today,
                 onPrevDay = { viewModel.shiftDate(-1) },
                 onNextDay = { viewModel.shiftDate(1) },
                 onJumpToday = { viewModel.jumpToToday() },
@@ -136,138 +143,112 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
             )
         }
 
-        // HUD Card (RPG or Clean)
         item {
-            MacroHudCard(state = state, energyUnit = energyUnit)
-        }
-
-        // Weekly Calorie Bank Strip
-        item {
-            WeeklyBankCard(state = state, energyUnit = energyUnit)
-        }
-
-        // Blazing-Fast Shorthand Quick-Add Bar
-        item {
-            QuickAddSection(
-                quickInput = quickInput,
-                onInputChange = { quickInput = it },
-                forceGrams = forceGrams,
-                onToggleForceGrams = { forceGrams = !forceGrams },
-                parsedQuick = parsedQuick,
-                matches = matchedFoods,
-                massUnit = massUnit,
-                energyUnit = energyUnit,
-                onSubmitFood = { food ->
-                    viewModel.logQuickAdd(quickInput, food, forceGrams)
-                    quickInput = ""
-                    forceGrams = false
-                },
-                onImeDone = {
-                    if (topMatch != null) {
-                        viewModel.logQuickAdd(quickInput, topMatch, forceGrams)
-                        quickInput = ""
-                        forceGrams = false
+            val typing = quickInput.isNotBlank()
+            ActionField(
+                value = quickInput,
+                onValueChange = { quickInput = it },
+                placeholder = stringResource(R.string.quick_add_placeholder),
+                actionLabel = stringResource(if (typing) R.string.action_log else R.string.action_scan_barcode),
+                actionEnabled = !typing || topMatch != null,
+                onAction = {
+                    if (typing) {
+                        logTopMatch()
+                    } else {
+                        viewModel.resetBarcodeState()
+                        showBarcodeScanner = true
                     }
-                }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { logTopMatch() }),
+                trailing = if (typing && parsedQuick.amount != null) {
+                    { TextAction(if (forceGrams) "grams" else "auto", onClick = { forceGrams = !forceGrams }) }
+                } else null
             )
         }
 
-        // Action Chips Row
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AssistChip(
-                    onClick = { showQuickEstimate = true },
-                    label = { Text(stringResource(R.string.action_quick_estimate)) },
-                    leadingIcon = { Icon(Icons.Default.Bolt, null, Modifier.size(18.dp)) }
-                )
-                AssistChip(
-                    onClick = {
-                        viewModel.resetBarcodeState()
-                        showBarcodeScanner = true
-                    },
-                    label = { Text(stringResource(R.string.action_scan_barcode)) },
-                    leadingIcon = { Icon(Icons.Default.QrCodeScanner, null, Modifier.size(18.dp)) }
-                )
-                AssistChip(
-                    onClick = { showBowlMode = true },
-                    label = { Text(stringResource(R.string.action_bowl_mode)) },
-                    leadingIcon = { Icon(Icons.Default.Scale, null, Modifier.size(18.dp)) }
-                )
-                AssistChip(
-                    onClick = { showMacroSolver = true },
-                    label = { Text(stringResource(R.string.action_macro_solver)) },
-                    leadingIcon = { Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp)) }
-                )
-                AssistChip(
-                    onClick = { viewModel.copyYesterday() },
-                    label = { Text(stringResource(R.string.action_copy_yesterday)) },
-                    leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)) }
-                )
-                AssistChip(
-                    onClick = { showPresets = true },
-                    label = { Text(stringResource(R.string.action_presets)) },
-                    leadingIcon = { Icon(Icons.Default.RestaurantMenu, null, Modifier.size(18.dp)) }
+        if (quickInput.isBlank()) {
+            item {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextAction(stringResource(R.string.action_quick_estimate), { showQuickEstimate = true })
+                    TextAction(stringResource(R.string.action_bowl_mode), { showBowlMode = true })
+                    TextAction(stringResource(R.string.action_macro_solver), { showMacroSolver = true })
+                    TextAction(stringResource(R.string.action_copy_yesterday), { viewModel.copyYesterday() })
+                    TextAction(stringResource(R.string.action_presets), { showPresets = true })
+                }
+            }
+        } else {
+            item {
+                QuickAddMatches(
+                    parsedQuick = parsedQuick,
+                    forceGrams = forceGrams,
+                    matches = matchedFoods,
+                    massUnit = massUnit,
+                    energyUnit = energyUnit,
+                    onSubmitFood = { food ->
+                        viewModel.logQuickAdd(quickInput, food, forceGrams)
+                        quickInput = ""
+                        forceGrams = false
+                    }
                 )
             }
         }
 
-        // Log Header
+        item { DayFacts(state = state, energyUnit = energyUnit) }
+
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Logged Today (${state.logs.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (state.totals.kcal > 0) {
-                    Text(
-                        text = "${stringResource(R.string.hud_satiety_score)}: ${state.satietyScore}/100",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CyanFiber
-                    )
-                }
-            }
+            Text(
+                text = stringResource(R.string.ingredients_fmt, state.logs.size),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)
+            )
         }
 
         if (state.logs.isEmpty()) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Text(
-                        text = "Nothing logged yet. Try typing \"mq 250\" or \"hf 80\" above, or scan a barcode.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.ingredients_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSoft
+                )
             }
         } else {
             items(state.logs, key = { it.id }) { log ->
-                FoodLogRow(
-                    log = log,
-                    energyUnit = energyUnit,
-                    massUnit = massUnit,
-                    onDelete = { viewModel.deleteLog(log) }
-                )
+                SwipeToRemove(onRemove = { viewModel.deleteLog(log) }) {
+                    LedgerRow(
+                        name = log.labelSnapshot,
+                        detail = portionSummary(log, massUnit),
+                        figure = UnitConverter.energyValue(log.kcal, energyUnit),
+                        onClick = { editingLog = log },
+                        clickLabel = "Change amount"
+                    )
+                }
             }
         }
+    }
 
-        item { Spacer(Modifier.height(24.dp)) }
+    editingLog?.let { log ->
+        EditLogDialog(
+            log = log,
+            energyUnit = energyUnit,
+            onDismiss = { editingLog = null },
+            onRescale = { factor ->
+                viewModel.rescaleLog(log, factor)
+                editingLog = null
+            },
+            onRemove = {
+                viewModel.deleteLog(log)
+                editingLog = null
+            }
+        )
     }
 
     if (showQuickEstimate) {
         QuickEstimateDialog(
+            energyUnit = energyUnit,
             onDismiss = { showQuickEstimate = false },
             onSave = { label, kcal, p, c, f, fib ->
                 viewModel.logQuickEstimate(label, kcal, p, c, f, fib)
@@ -312,6 +293,7 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
                 viewModel.logSolverSuggestion(it)
                 showMacroSolver = false
             },
+            nothingLeft = state.effectiveKcalTarget - state.totals.kcal < 40.0,
             onDismiss = { showMacroSolver = false }
         )
     }
@@ -334,429 +316,250 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
 }
 
 @Composable
-private fun DateAndMaintenanceHeader(
+private fun DayHeader(
     state: TodayDashboardState,
+    today: LocalDate,
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
     onJumpToday: () -> Unit,
     onToggleMaintenance: () -> Unit
 ) {
-    val logicalToday = remember(state.settings.rolloverHour) {
-        LogicalDateCalculator.logicalDateFor(rolloverHour = state.settings.rolloverHour)
-    }
-    val formatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US) }
-    val dateTitle = when (state.selectedDate) {
-        logicalToday -> "Today · ${state.selectedDate.format(formatter)}"
-        logicalToday.minusDays(1) -> "Yesterday · ${state.selectedDate.format(formatter)}"
-        else -> state.selectedDate.format(formatter)
-    }
-
+    val dateText = state.selectedDate.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrevDay) {
-                Icon(Icons.Default.ChevronLeft, contentDescription = "Previous day")
-            }
-            Text(
-                text = dateTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onJumpToday() }
-            )
-            IconButton(onClick = onNextDay) {
-                Icon(Icons.Default.ChevronRight, contentDescription = "Next day")
-            }
+        IconButton(onClick = onPrevDay, modifier = Modifier.offset(x = (-12).dp).width(44.dp)) {
+            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous day")
         }
-
-        FilterChip(
-            selected = state.isMaintenanceDay,
-            onClick = onToggleMaintenance,
-            label = {
-                Text(
-                    text = if (state.isMaintenanceDay) "Maint. ON" else "Maint.",
-                    style = MaterialTheme.typography.labelSmall
-                )
+        Text(
+            text = dateText,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.offset(x = (-12).dp)
+        )
+        IconButton(onClick = onNextDay, modifier = Modifier.offset(x = (-12).dp).width(44.dp)) {
+            Icon(Icons.Default.ChevronRight, contentDescription = "Next day")
+        }
+        if (state.selectedDate != today) {
+            TextAction("Today", onJumpToday, Modifier.offset(x = (-12).dp), color = Oxblood)
+        }
+        Spacer(Modifier.weight(1f))
+        TextAction(
+            // Shorter while the "Today" link is there, so the row still fits a narrow phone.
+            label = when {
+                state.selectedDate != today && state.isMaintenanceDay -> "Maint. on"
+                state.selectedDate != today -> "Maint. off"
+                state.isMaintenanceDay -> stringResource(R.string.maintenance_on)
+                else -> stringResource(R.string.maintenance_off)
             },
-            leadingIcon = {
-                Icon(
-                    Icons.Default.Shield,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = if (state.isMaintenanceDay) MaintenanceSage else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            onClick = onToggleMaintenance,
+            color = if (state.isMaintenanceDay) Oxblood else InkSoft
         )
     }
 }
 
 @Composable
-private fun MacroHudCard(
-    state: TodayDashboardState,
-    energyUnit: EnergyUnit
-) {
+private fun DayFacts(state: TodayDashboardState, energyUnit: EnergyUnit) {
     val rpg = state.settings.rpgHudMode
-    val remainingKcal = state.effectiveKcalTarget - state.totals.kcal
-    val kcalProgress = (state.totals.kcal / state.effectiveKcalTarget.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
-    val isOver = remainingKcal < -50.0 && !state.isMaintenanceDay
+    val target = state.effectiveKcalTarget.toDouble()
+    val remaining = target - state.totals.kcal
+    // Rounds the way the figure is shown, so it never reads "0 over".
+    val isOver = remaining <= -0.5
+    val inKj = energyUnit == EnergyUnit.KJ
 
-    val budgetBarColor = when {
-        state.isMaintenanceDay -> MaintenanceSage
-        isOver -> RoseOver
-        else -> EmeraldPrimary
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (state.isMaintenanceDay) {
-                Text(
-                    text = stringResource(R.string.hud_maintenance_active),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaintenanceSage,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            // Primary Energy Bar
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Text(
-                        text = if (rpg) stringResource(R.string.hud_budget_rpg) else stringResource(R.string.hud_budget_clean),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = budgetBarColor,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (remainingKcal >= 0) {
-                            "${UnitConverter.formatEnergy(remainingKcal, energyUnit)} ${stringResource(R.string.hud_remaining).lowercase()}"
-                        } else {
-                            "${UnitConverter.formatEnergy(abs(remainingKcal), energyUnit)} ${stringResource(R.string.hud_over).lowercase()}"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isOver) RoseOver else MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { kcalProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(6.dp)),
-                    color = budgetBarColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-                Text(
-                    text = "${UnitConverter.formatEnergy(state.totals.kcal, energyUnit)} / ${UnitConverter.formatEnergy(state.effectiveKcalTarget.toDouble(), energyUnit)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // Protein & Fiber Bars side by side
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                HudSubBar(
-                    label = if (rpg) stringResource(R.string.hud_protein_rpg) else stringResource(R.string.hud_protein_clean),
-                    current = state.totals.proteinG,
-                    target = state.settings.proteinTargetG.toDouble(),
-                    color = AmberProtein,
-                    modifier = Modifier.weight(1f)
-                )
-                HudSubBar(
-                    label = if (rpg) stringResource(R.string.hud_fiber_rpg) else stringResource(R.string.hud_fiber_clean),
-                    current = state.totals.fiberG,
-                    target = state.settings.fiberTargetG.toDouble(),
-                    color = CyanFiber,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Compact Carbs / Fat / Satiety Footer
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "${stringResource(R.string.hud_carbs)}: ${state.totals.carbsG.roundToInt()}g",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = VioletCarbs
-                )
-                Text(
-                    text = "${stringResource(R.string.hud_fat)}: ${state.totals.fatG.roundToInt()}g",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Shield: ${state.satietyScore}%",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CyanFiber
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HudSubBar(
-    label: String,
-    current: Double,
-    target: Double,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    val progress = (current / target.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FactsLabel(title = stringResource(R.string.facts_day_title)) {
+        Rule(modifier = Modifier.padding(top = 4.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.SemiBold)
-            Text("${current.roundToInt()}/${target.roundToInt()}g", style = MaterialTheme.typography.labelSmall)
+            Text("${UnitConverter.formatEnergy(state.totals.kcal, energyUnit)} eaten", style = MaterialTheme.typography.bodyMedium)
+            Text("${UnitConverter.formatEnergy(target, energyUnit)} budget", style = MaterialTheme.typography.bodyMedium)
         }
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = color,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        Rule(10.dp)
+        BigFigure(
+            name = when {
+                isOver && inKj -> "Energy over"
+                isOver -> "Calories over"
+                inKj -> "Energy left"
+                else -> "Calories left"
+            },
+            value = UnitConverter.energyValue(abs(remaining), energyUnit),
+            color = if (isOver) OverRed else Ink
         )
-    }
-}
-
-@Composable
-private fun WeeklyBankCard(state: TodayDashboardState, energyUnit: EnergyUnit) {
-    val banked = state.weeklyBank.bankedKcal
-    val isPositive = banked >= 0.0
-    val formatted = UnitConverter.formatEnergy(abs(banked), energyUnit)
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
+        SalamiBar(
+            slices = SalamiSlices.forDay(targetKcal = target, eatenKcal = state.totals.kcal),
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+        )
+        Rule(5.dp)
+        TargetRow(
+            name = stringResource(if (rpg) R.string.hud_protein_rpg else R.string.hud_protein_clean),
+            current = state.totals.proteinG,
+            target = state.settings.proteinTargetG
+        )
+        TargetRow(
+            name = stringResource(if (rpg) R.string.hud_fiber_rpg else R.string.hud_fiber_clean),
+            current = state.totals.fiberG,
+            target = state.settings.fiberTargetG
+        )
+        FactRow(stringResource(R.string.hud_carbs), "${state.totals.carbsG.roundToInt()}g", figure = "")
+        FactRow(stringResource(R.string.hud_fat), "${state.totals.fatG.roundToInt()}g", figure = "", rule = false)
+        Rule(5.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(top = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Text(
+                text = "${stringResource(R.string.hud_satiety_score)} ${state.satietyScore}/100",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row {
+                Text("${stringResource(R.string.hud_weekly_bank_title)} ", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    text = stringResource(R.string.hud_weekly_bank_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${state.weeklyBank.activeDays} active day(s) in window",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = bankText(state, energyUnit),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (state.weeklyBank.bankedKcal <= -0.5) OverRed else Ink
                 )
             }
-            Text(
-                text = if (isPositive) {
-                    stringResource(R.string.hud_banked_fmt, "+$formatted")
-                } else {
-                    stringResource(R.string.hud_over_bank_fmt, "-$formatted")
-                },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (isPositive) EmeraldPrimary else RoseOver
-            )
         }
     }
 }
 
+private fun bankText(state: TodayDashboardState, energyUnit: EnergyUnit): String {
+    val bank = state.weeklyBank
+    if (bank.activeDays == 0) return "–"
+    val sign = when {
+        bank.bankedKcal >= 0.5 -> "+"
+        bank.bankedKcal <= -0.5 -> "−"
+        else -> ""
+    }
+    return sign + UnitConverter.formatEnergy(abs(bank.bankedKcal), energyUnit)
+}
+
 @Composable
-private fun QuickAddSection(
-    quickInput: String,
-    onInputChange: (String) -> Unit,
+private fun TargetRow(name: String, current: Double, target: Int) {
+    FactRow(
+        name = name,
+        amount = "${current.roundToInt()} / ${target}g",
+        figure = "${(current / target.coerceAtLeast(1) * 100).roundToInt()}%",
+        strong = true
+    )
+}
+
+@Composable
+private fun QuickAddMatches(
+    parsedQuick: ParsedQuickAdd,
     forceGrams: Boolean,
-    onToggleForceGrams: () -> Unit,
-    parsedQuick: com.gabagool.app.domain.ParsedQuickAdd,
     matches: List<FoodItemEntity>,
     massUnit: FoodMassUnit,
     energyUnit: EnergyUnit,
-    onSubmitFood: (FoodItemEntity) -> Unit,
-    onImeDone: () -> Unit
+    onSubmitFood: (FoodItemEntity) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(
-            value = quickInput,
-            onValueChange = onInputChange,
-            placeholder = { Text(stringResource(R.string.quick_add_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onImeDone() }),
-            trailingIcon = {
-                if (quickInput.isNotBlank() && parsedQuick.amount != null) {
-                    TextButton(onClick = onToggleForceGrams) {
-                        Text(if (forceGrams) "g" else "auto")
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (matches.isNotEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column {
-                    matches.forEachIndexed { idx, food ->
-                        val effectiveParsed = if (forceGrams && parsedQuick.amount != null) {
-                            parsedQuick.copy(unitHint = UnitHint.GRAMS)
-                        } else {
-                            parsedQuick
-                        }
-                        val resolved = QuickAddParser.resolveGrams(
-                            parsed = effectiveParsed,
-                            defaultPortionLabel = food.defaultPortionLabel,
-                            defaultPortionGrams = food.defaultPortionGrams,
-                            preferredMassUnit = massUnit
-                        )
-                        val macros = NutritionCalculator.macrosForGrams(
-                            grams = resolved.canonicalGrams,
-                            kcalPer100g = food.kcalPer100g,
-                            proteinPer100g = food.proteinPer100g,
-                            carbsPer100g = food.carbsPer100g,
-                            fatPer100g = food.fatPer100g,
-                            fiberPer100g = food.fiberPer100g
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSubmitFood(food) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = food.displayName(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val qtyText = if (resolved.unitLabel == "g") {
-                                    UnitConverter.formatFoodMass(resolved.canonicalGrams, massUnit)
-                                } else {
-                                    "${formatQty(resolved.inputQuantity)} ${resolved.unitLabel} (${UnitConverter.formatFoodMass(resolved.canonicalGrams, massUnit)})"
-                                }
-                                Text(
-                                    text = "$qtyText · ${macros.proteinG.roundToInt()}g P · ${macros.fiberG.roundToInt()}g Fib",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = UnitConverter.formatEnergy(macros.kcal, energyUnit),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = EmeraldPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (idx < matches.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                        }
-                    }
-                }
+    Column(Modifier.padding(bottom = 14.dp)) {
+        if (matches.isEmpty()) {
+            Text(
+                text = stringResource(R.string.quick_add_no_match, parsedQuick.query),
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkSoft,
+                modifier = Modifier.padding(vertical = 14.dp)
+            )
+        }
+        matches.forEach { food ->
+            val effective = if (forceGrams && parsedQuick.amount != null) {
+                parsedQuick.copy(unitHint = UnitHint.GRAMS)
+            } else {
+                parsedQuick
             }
+            val resolved = QuickAddParser.resolveGrams(
+                parsed = effective,
+                defaultPortionLabel = food.defaultPortionLabel,
+                defaultPortionGrams = food.defaultPortionGrams,
+                preferredMassUnit = massUnit
+            )
+            val macros = NutritionCalculator.macrosForGrams(
+                grams = resolved.canonicalGrams,
+                kcalPer100g = food.kcalPer100g,
+                proteinPer100g = food.proteinPer100g,
+                carbsPer100g = food.carbsPer100g,
+                fatPer100g = food.fatPer100g,
+                fiberPer100g = food.fiberPer100g
+            )
+            val mass = UnitConverter.formatFoodMass(resolved.canonicalGrams, massUnit)
+            val quantity = if (resolved.unitLabel == "g" || resolved.unitLabel == "oz") mass
+            else "${formatQty(resolved.inputQuantity)} × ${resolved.unitLabel} = $mass"
+            LedgerRow(
+                name = food.displayName(),
+                subline = "$quantity, ${macros.proteinG.roundToInt()}g protein",
+                figure = UnitConverter.energyValue(macros.kcal, energyUnit),
+                onClick = { onSubmitFood(food) },
+                clickLabel = "Log"
+            )
         }
     }
 }
 
+private fun portionSummary(log: FoodLogEntity, massUnit: FoodMassUnit): String = when {
+    log.isQuickEstimate -> "estimate"
+    log.unitLabel == "g" || log.unitLabel == "oz" -> UnitConverter.formatFoodMass(log.canonicalGrams, massUnit)
+    else -> "${formatQty(log.inputQuantity)} × ${log.unitLabel}"
+}
+
+/** Fixes a wrong amount in place. Estimates have no weight, so there the calories are edited instead. */
 @Composable
-private fun FoodLogRow(
+private fun EditLogDialog(
     log: FoodLogEntity,
     energyUnit: EnergyUnit,
-    massUnit: FoodMassUnit,
-    onDelete: () -> Unit
+    onDismiss: () -> Unit,
+    onRescale: (Double) -> Unit,
+    onRemove: () -> Unit
 ) {
-    val satiety = remember(log) {
-        NutritionCalculator.satietyScore(
-            com.gabagool.app.domain.MacroTotals(
-                kcal = log.kcal,
-                proteinG = log.proteinG,
-                carbsG = log.carbsG,
-                fatG = log.fatG,
-                fiberG = log.fiberG,
-                totalGrams = log.canonicalGrams
-            )
-        )
+    val current = if (log.isQuickEstimate) UnitConverter.kcalToDisplay(log.kcal, energyUnit) else log.inputQuantity
+    val initialText = remember(log) { formatQty(current) }
+    var text by remember(log) { mutableStateOf(initialText) }
+    val value = MathExpressionParser.evaluate(text)?.takeIf { it > 0.0 }
+    val factor = when {
+        value == null || current <= 0.0 -> null
+        text == initialText -> 1.0
+        else -> value / current
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    LabelDialog(
+        onDismissRequest = onDismiss,
+        title = log.labelSnapshot,
+        confirmButton = {
+            InkButton(onClick = { factor?.let(onRescale) }, enabled = factor != null) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.action_remove)) }
+        }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = log.labelSnapshot,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val portionSummary = when {
-                    log.isQuickEstimate -> "Quick estimate"
-                    log.unitLabel == "g" || log.unitLabel == "oz" -> UnitConverter.formatFoodMass(log.canonicalGrams, massUnit)
-                    else -> "${formatQty(log.inputQuantity)} ${log.unitLabel} (${UnitConverter.formatFoodMass(log.canonicalGrams, massUnit)})"
-                }
-                Text(
-                    text = "$portionSummary · P ${log.proteinG.roundToInt()}g · C ${log.carbsG.roundToInt()}g · F ${log.fatG.roundToInt()}g · Fib ${log.fiberG.roundToInt()}g",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = UnitConverter.formatEnergy(log.kcal, energyUnit),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = EmeraldPrimary
-                )
-                if (!log.isQuickEstimate && satiety >= 60) {
-                    Text(
-                        text = "Shield $satiety",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CyanFiber
-                    )
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.action_delete),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = {
+                    Text(if (log.isQuickEstimate) "Energy (${energyUnit.symbol})" else "Amount (${log.unitLabel})")
+                },
+                singleLine = true,
+                isError = value == null,
+                modifier = Modifier.fillMaxWidth()
+            )
+            val f = factor ?: 1.0
+            Column {
+                Rule()
+                FactRow("Energy", UnitConverter.formatEnergy(log.kcal * f, energyUnit), strong = true)
+                FactRow("Protein", "${(log.proteinG * f).roundToInt()}g")
+                FactRow("Carbs", "${(log.carbsG * f).roundToInt()}g")
+                FactRow("Fat", "${(log.fatG * f).roundToInt()}g")
+                FactRow("Fiber", "${(log.fiberG * f).roundToInt()}g", rule = false)
             }
         }
     }
@@ -764,6 +567,7 @@ private fun FoodLogRow(
 
 @Composable
 private fun QuickEstimateDialog(
+    energyUnit: EnergyUnit,
     onDismiss: () -> Unit,
     onSave: (String, Double, Double, Double, Double, Double) -> Unit
 ) {
@@ -774,11 +578,14 @@ private fun QuickEstimateDialog(
     var fat by remember { mutableStateOf("") }
     var fiber by remember { mutableStateOf("") }
 
-    AlertDialog(
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.quick_estimate_title)) },
+        title = stringResource(R.string.quick_estimate_title),
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
@@ -790,7 +597,7 @@ private fun QuickEstimateDialog(
                 OutlinedTextField(
                     value = kcal,
                     onValueChange = { kcal = it },
-                    label = { Text(stringResource(R.string.label_calories)) },
+                    label = { Text("Energy (${energyUnit.symbol})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -829,12 +636,12 @@ private fun QuickEstimateDialog(
             }
         },
         confirmButton = {
-            Button(
+            InkButton(
                 onClick = {
-                    val k = MathExpressionParser.evaluate(kcal) ?: return@Button
+                    val k = MathExpressionParser.evaluate(kcal) ?: return@InkButton
                     onSave(
                         label,
-                        k,
+                        UnitConverter.displayToKcal(k, energyUnit),
                         MathExpressionParser.evaluate(protein) ?: 0.0,
                         MathExpressionParser.evaluate(carbs) ?: 0.0,
                         MathExpressionParser.evaluate(fat) ?: 0.0,
@@ -870,9 +677,9 @@ private fun KitchenScaleBowlDialog(
     }
     var selectedFood by remember(matches) { mutableStateOf(matches.firstOrNull()) }
 
-    AlertDialog(
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.bowl_mode_title)) },
+        title = stringResource(R.string.bowl_mode_title),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -899,7 +706,7 @@ private fun KitchenScaleBowlDialog(
                     Text(
                         text = "Current scale weight: ${lastReading.roundToInt()} g",
                         style = MaterialTheme.typography.labelLarge,
-                        color = EmeraldPrimary
+                        color = Oxblood
                     )
                 }
 
@@ -935,11 +742,11 @@ private fun KitchenScaleBowlDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    Button(
+                    InkButton(
                         onClick = {
-                            val newReading = MathExpressionParser.evaluate(readingText) ?: return@Button
+                            val newReading = MathExpressionParser.evaluate(readingText) ?: return@InkButton
                             val delta = newReading - lastReading
-                            val food = selectedFood ?: return@Button
+                            val food = selectedFood ?: return@InkButton
                             if (delta > 0.0) {
                                 bowlItems.add(food to delta)
                                 lastReading = newReading
@@ -974,7 +781,7 @@ private fun KitchenScaleBowlDialog(
             }
         },
         confirmButton = {
-            Button(
+            InkButton(
                 onClick = { onLogBowl(bowlItems.toList()) },
                 enabled = bowlItems.isNotEmpty()
             ) {
@@ -990,13 +797,14 @@ private fun KitchenScaleBowlDialog(
 @Composable
 private fun MacroSolverDialog(
     suggestions: List<SolverSuggestion>,
+    nothingLeft: Boolean,
     energyUnit: EnergyUnit,
     onLogSuggestion: (SolverSuggestion) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.solver_title)) },
+        title = stringResource(R.string.solver_title),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1009,12 +817,13 @@ private fun MacroSolverDialog(
                 )
 
                 if (suggestions.isEmpty()) {
-                    Text(stringResource(R.string.solver_empty))
+                    Text(stringResource(if (nothingLeft) R.string.solver_budget_met else R.string.solver_empty))
                 } else {
                     suggestions.forEach { suggestion ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            colors = CardDefaults.cardColors(containerColor = Paper),
+                            border = BorderStroke(1.dp, Ink)
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
@@ -1030,9 +839,9 @@ private fun MacroSolverDialog(
                                 Text(
                                     text = "${UnitConverter.formatEnergy(suggestion.totals.kcal, energyUnit)} · " +
                                         "${suggestion.totals.proteinG.roundToInt()}g P · " +
-                                        "${suggestion.totals.fiberG.roundToInt()}g Fib · Shield ${suggestion.satietyScore}",
+                                        "${suggestion.totals.fiberG.roundToInt()}g Fib · Satiety ${suggestion.satietyScore}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = EmeraldPrimary
+                                    color = Oxblood
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1066,9 +875,9 @@ private fun MealPresetsDialog(
     var multiplier by remember { mutableDoubleStateOf(1.0) }
     var newPresetName by remember { mutableStateOf("") }
 
-    AlertDialog(
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.foods_tab_presets)) },
+        title = stringResource(R.string.foods_tab_presets),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1094,7 +903,8 @@ private fun MealPresetsDialog(
                     presets.forEach { preset ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            colors = CardDefaults.cardColors(containerColor = Paper),
+                            border = BorderStroke(1.dp, Ink)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1108,7 +918,7 @@ private fun MealPresetsDialog(
                                     Text("Log ${multiplier}x")
                                 }
                                 IconButton(onClick = { onDeletePreset(preset) }) {
-                                    Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
+                                    Icon(Icons.Default.Delete, "Delete preset", Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -1124,11 +934,11 @@ private fun MealPresetsDialog(
                         OutlinedTextField(
                             value = newPresetName,
                             onValueChange = { newPresetName = it },
-                            label = { Text("Save today's log as preset") },
+                            label = { Text("Save this day as preset") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
-                        Button(
+                        InkButton(
                             onClick = {
                                 onSaveTodayAsPreset(newPresetName)
                                 newPresetName = ""

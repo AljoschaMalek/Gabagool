@@ -9,31 +9,23 @@
     <string name="nav_settings">Settings</string>
 
     <!-- HUD / Dashboard -->
-    <string name="hud_budget_rpg">HP / Budget</string>
-    <string name="hud_budget_clean">Calories</string>
     <string name="hud_protein_rpg">Armor / Protein</string>
     <string name="hud_protein_clean">Protein</string>
-    <string name="hud_fiber_rpg">Hunger Shield</string>
+    <string name="hud_fiber_rpg">Hunger Shield / Fiber</string>
     <string name="hud_fiber_clean">Fiber</string>
     <string name="hud_carbs">Carbs</string>
     <string name="hud_fat">Fat</string>
-    <string name="hud_satiety_score">Satiety Index</string>
-    <string name="hud_remaining">Remaining</string>
-    <string name="hud_over">Over</string>
-    <string name="hud_maintenance_day">Maintenance Day</string>
-    <string name="hud_maintenance_active">Maintenance Mode (Guilt-Free)</string>
-    <string name="hud_weekly_bank_title">7-Day Calorie Bank</string>
-    <string name="hud_banked_fmt">%1$s banked</string>
-    <string name="hud_over_bank_fmt">%1$s over</string>
+    <string name="hud_satiety_score">Satiety</string>
+    <string name="hud_weekly_bank_title">7-day bank</string>
 
     <!-- Quick Add & Actions -->
-    <string name="quick_add_placeholder">Quick add: e.g. mq 250, hf 500/3, whey 1.5</string>
+    <string name="quick_add_placeholder">mq 250, hf 500/3, whey 1.5</string>
     <string name="action_log">Log</string>
-    <string name="action_quick_estimate">Quick Est.</string>
+    <string name="action_quick_estimate">Estimate</string>
     <string name="action_scan_barcode">Scan</string>
-    <string name="action_bowl_mode">Scale Bowl</string>
-    <string name="action_macro_solver">Macro Solver</string>
-    <string name="action_copy_yesterday">Copy Yest.</string>
+    <string name="action_bowl_mode">Bowl</string>
+    <string name="action_macro_solver">Solver</string>
+    <string name="action_copy_yesterday">Yesterday</string>
     <string name="action_presets">Presets</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
@@ -42,9 +34,8 @@
     <string name="action_close">Close</string>
 
     <!-- Quick Estimate -->
-    <string name="quick_estimate_title">3-Second Quick Estimate</string>
+    <string name="quick_estimate_title">Quick estimate</string>
     <string name="label_name">Label</string>
-    <string name="label_calories">Calories</string>
     <string name="label_protein_opt">Protein (g, optional)</string>
     <string name="label_carbs_opt">Carbs (g, optional)</string>
     <string name="label_fat_opt">Fat (g, optional)</string>
@@ -61,7 +52,7 @@
     <!-- Macro Solver -->
     <string name="solver_title">What Fits Remaining Macros?</string>
     <string name="solver_subtitle">Exact combos from your staple foods to hit today\'s remaining target.</string>
-    <string name="solver_empty">Tag some foods as \"Solver Staple\" in the Foods tab, or your budget is already met.</string>
+    <string name="solver_empty">Nothing fits. Turn on \"Use in Macro Solver\" for more foods in the Foods tab.</string>
     <string name="solver_log_combo">Log Combo</string>
 
     <!-- Barcode Scanner -->
@@ -73,10 +64,10 @@
     <string name="scanner_grant_permission">Grant Camera Permission</string>
 
     <!-- Foods & Recipes -->
-    <string name="foods_search_hint">Search foods, German names, or aliases (mq, hf, fs)…</string>
+    <string name="foods_search_hint">Search name or alias</string>
     <string name="foods_tab_items">Foods</string>
-    <string name="foods_tab_recipes">Batch Recipes</string>
-    <string name="foods_tab_presets">Meal Presets</string>
+    <string name="foods_tab_recipes">Recipes</string>
+    <string name="foods_tab_presets">Presets</string>
     <string name="food_add_new">New Food</string>
     <string name="food_edit">Edit Food</string>
     <string name="food_name_en">Name (English)</string>
@@ -87,7 +78,7 @@
     <string name="food_per_100g">Nutrition per 100g</string>
     <string name="food_default_portion_label">Default Unit Label (e.g. tub, scoop, piece)</string>
     <string name="food_default_portion_grams">Grams per Default Unit</string>
-    <string name="food_solver_staple">Use in \"What Fits\" Macro Solver</string>
+    <string name="food_solver_staple">Use in Macro Solver</string>
     <string name="food_retroactive_adjust">Retroactively recalculate past logs if unit or macros change</string>
     <string name="food_retroactive_hint">Keeps past logs aligned when you fix a portion weight or nutrition label.</string>
 
@@ -99,13 +90,10 @@
     <string name="recipe_add_ingredient">Add Ingredient</string>
 
     <!-- Weight & TDEE -->
-    <string name="weight_title">Weight Trend &amp; Adaptive TDEE</string>
-    <string name="weight_log_entry">Log Weigh-In</string>
-    <string name="weight_trend_label">Smoothed Trend</string>
-    <string name="weight_latest_label">Latest Scale</string>
-    <string name="weight_tdee_label">Est. Adaptive TDEE</string>
-    <string name="weight_tdee_insufficient">Log weigh-ins &amp; food for ~7+ days to calibrate TDEE.</string>
-    <string name="weight_gap_note">Skipped days are handled smoothly using time-aware exponential decay.</string>
+    <string name="weight_trend_label">Trend</string>
+    <string name="weight_latest_label">Last on the scale</string>
+    <string name="weight_tdee_label">Daily burn (TDEE)</string>
+    <string name="weight_tdee_insufficient">Daily burn shows up after about 10 days with 4 weigh-ins and 5 logged days.</string>
 
     <!-- Reminders -->
     <string name="reminders_title">Reminders</string>
@@ -124,13 +112,30 @@
     <string name="settings_fiber_g">Fiber Target (g)</string>
     <string name="settings_rollover_hour">Day Rollover Hour (0–6 AM)</string>
     <string name="settings_display">Display &amp; Units</string>
-    <string name="settings_rpg_hud">RPG HUD Mode</string>
+    <string name="settings_rpg_hud">RPG names (Armor, Hunger Shield)</string>
     <string name="settings_weight_unit">Body Weight Unit</string>
     <string name="settings_food_unit">Food Mass Unit</string>
     <string name="settings_energy_unit">Energy Unit</string>
     <string name="settings_unit_compat_note">All history is stored in canonical metric units (g, kg, kcal) so switching units converts all past logs cleanly.</string>
-    <string name="settings_backup_title">Backup &amp; Data Ownership</string>
+    <string name="settings_backup_title">Backup</string>
     <string name="settings_export_json">Export JSON Backup</string>
     <string name="settings_import_json">Import JSON Backup</string>
     <string name="settings_version_fmt">Schema v%1$d • App %2$s</string>
+
+    <!-- Facts labels -->
+    <string name="facts_day_title">Gabagool Facts</string>
+    <string name="facts_weight_title">Weight Facts</string>
+    <string name="ingredients_fmt">Ingredients (%1$d)</string>
+    <string name="ingredients_empty">Nothing logged yet. Type \"mq 250\" or \"hf 80\" above, or scan a barcode.</string>
+    <string name="quick_add_no_match">No food matches \"%1$s\". Try Estimate, or add it in the Foods tab.</string>
+    <string name="maintenance_on">Maintenance on</string>
+    <string name="maintenance_off">Maintenance off</string>
+    <string name="action_new">New</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_delete_confirm">Really delete?</string>
+    <string name="solver_budget_met">Today\'s budget is used up, so there is nothing left to fill.</string>
+    <string name="reminder_edit">Edit Reminder</string>
+    <string name="import_confirm_title">Replace everything?</string>
+    <string name="import_confirm_body">Importing swaps all foods, logs, weigh-ins, reminders and settings on this phone for the ones in the backup. Export first if you want to keep what is here.</string>
+    <string name="import_confirm_action">Replace</string>
 </resources>

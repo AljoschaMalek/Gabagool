@@ -81,15 +81,12 @@ object NutritionCalculator {
     }
 
     /**
-     * Computes rolling 7-day calorie bank.
-     * Unlogged past days (before today with 0 kcal) are ignored so a skipped tracking day
-     * doesn't falsely give you +2000 banked calories.
+     * Rolling calorie bank over finished days.
+     * Callers must leave out the day in progress: its uneaten budget is not saved yet, and counting it
+     * would show a full day's calories as "banked" every morning. Unlogged days are ignored too.
      */
-    fun calculateWeeklyBank(entries: List<DailyBankEntry>, todayIso: String): WeeklyBankSummary {
-        val counted = entries.filter { it.hasLogs || it.logicalDate == todayIso }
-        if (counted.isEmpty()) {
-            return WeeklyBankSummary(0.0, 0.0, 0.0, 0)
-        }
+    fun calculateWeeklyBank(finishedDays: List<DailyBankEntry>): WeeklyBankSummary {
+        val counted = finishedDays.filter { it.hasLogs }
         val totalTarget = counted.sumOf { it.targetKcal }
         val totalLogged = counted.sumOf { it.loggedKcal }
         return WeeklyBankSummary(

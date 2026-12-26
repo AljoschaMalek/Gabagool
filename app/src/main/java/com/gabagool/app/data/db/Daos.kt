@@ -118,7 +118,13 @@ interface FoodLogDao {
     suspend fun insert(log: FoodLogEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(logs: List<FoodLogEntity>)
+    suspend fun insertAll(logs: List<FoodLogEntity>): List<Long>
+
+    @Update
+    suspend fun update(log: FoodLogEntity)
+
+    @Query("DELETE FROM food_logs WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Update
     suspend fun updateAll(logs: List<FoodLogEntity>)

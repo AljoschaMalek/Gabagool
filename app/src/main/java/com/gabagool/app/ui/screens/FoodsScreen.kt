@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,26 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.SoupKitchen
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,10 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.R
 import com.gabagool.app.data.db.FoodItemEntity
 import com.gabagool.app.domain.EnergyUnit
@@ -63,9 +53,21 @@ import com.gabagool.app.domain.NutritionCalculator
 import com.gabagool.app.domain.RetroactiveUnitPolicy
 import com.gabagool.app.domain.UnitConverter
 import com.gabagool.app.ui.GabagoolViewModel
-import com.gabagool.app.ui.theme.CyanFiber
-import com.gabagool.app.ui.theme.EmeraldPrimary
+import com.gabagool.app.ui.components.ActionField
+import com.gabagool.app.ui.components.FactRow
+import com.gabagool.app.ui.components.InkButton
+import com.gabagool.app.ui.components.InkOutlineButton
+import com.gabagool.app.ui.components.InkTabs
+import com.gabagool.app.ui.components.LabelDialog
+import com.gabagool.app.ui.components.LedgerRow
+import com.gabagool.app.ui.components.Rule
+import com.gabagool.app.ui.components.SwipeToRemove
+import com.gabagool.app.ui.theme.InkSoft
+import com.gabagool.app.ui.theme.Oxblood
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun FoodsScreen(viewModel: GabagoolViewModel) {
@@ -91,108 +93,100 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text(stringResource(R.string.foods_tab_items)) }
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text(stringResource(R.string.foods_tab_recipes)) }
-            )
-            Tab(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                text = { Text(stringResource(R.string.foods_tab_presets)) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp)
+    ) {
+        item {
+            InkTabs(
+                labels = listOf(
+                    stringResource(R.string.foods_tab_items),
+                    stringResource(R.string.foods_tab_recipes),
+                    stringResource(R.string.foods_tab_presets)
+                ),
+                selected = selectedTab,
+                onSelect = { selectedTab = it },
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
         if (selectedTab != 2) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
+            item {
+                ActionField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.foods_search_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = stringResource(R.string.foods_search_hint),
+                    actionLabel = stringResource(R.string.action_new),
+                    onAction = { if (selectedTab == 1) showCreateRecipe = true else showCreateFood = true },
+                    modifier = Modifier.padding(top = 12.dp)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { showCreateFood = true },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                        Text(" ${stringResource(R.string.food_add_new)}")
-                    }
-                    OutlinedButton(
-                        onClick = { showCreateRecipe = true },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.SoupKitchen, null, Modifier.size(18.dp))
-                        Text(" Batch Recipe")
-                    }
+            }
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        text = "${filteredFoods.size} ${if (selectedTab == 1) "recipes" else "foods"}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text("${energyUnit.symbol} per 100g", style = MaterialTheme.typography.bodySmall, color = InkSoft)
                 }
             }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(filteredFoods, key = { it.id }) { food ->
-                    FoodListCard(
-                        food = food,
-                        energyUnit = energyUnit,
-                        onTapToLog = { loggingFood = food },
-                        onEdit = { editingFood = food }
+            if (filteredFoods.isEmpty()) {
+                item {
+                    Text(
+                        text = when {
+                            searchQuery.isNotBlank() -> "Nothing matches \"$searchQuery\". Tap New to add it."
+                            selectedTab == 1 -> "No recipes yet. Tap New, add the raw ingredients and weigh the finished pot."
+                            else -> "No foods yet. Tap New to add one."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InkSoft
                     )
                 }
-                item { Spacer(Modifier.height(24.dp)) }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (mealPresets.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No meal presets yet. Open Presets on the Today tab to save a day's meal combo for 1-tap logging.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    items(mealPresets, key = { it.id }) { preset ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(preset.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { viewModel.logPreset(preset, 1.0) }) {
-                                    Text("Log 1x")
-                                }
-                                IconButton(onClick = { viewModel.deletePreset(preset) }) {
-                                    Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
-                                }
-                            }
+            items(filteredFoods, key = { it.id }) { food ->
+                LedgerRow(
+                    name = food.displayName(),
+                    subline = foodSubline(food),
+                    figure = UnitConverter.energyValue(food.kcalPer100g, energyUnit),
+                    onClick = { loggingFood = food },
+                    clickLabel = "Log",
+                    trailing = {
+                        IconButton(onClick = { editingFood = food }, modifier = Modifier.offset(x = 12.dp)) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = "Edit ${food.nameEn}",
+                                tint = InkSoft,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
+                )
+            }
+        } else {
+            item { Spacer(Modifier.height(18.dp)) }
+            if (mealPresets.isEmpty()) {
+                item {
+                    Text(
+                        text = "No presets yet. On the Today tab, log a meal and save the day under Presets.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InkSoft
+                    )
+                }
+            }
+            items(mealPresets, key = { it.id }) { preset ->
+                SwipeToRemove(onRemove = { viewModel.deletePreset(preset) }) {
+                    LedgerRow(
+                        name = preset.name,
+                        figure = "Log",
+                        onClick = { viewModel.logPreset(preset, 1.0) },
+                        clickLabel = "Log"
+                    )
                 }
             }
         }
@@ -240,6 +234,7 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
     if (showCreateRecipe) {
         BatchRecipeDialog(
             allFoods = allFoods,
+            energyUnit = energyUnit,
             rankFoods = { viewModel.rankFoods(it) },
             onDismiss = { showCreateRecipe = false },
             onSaveRecipe = { name, cookedYield, ingredients ->
@@ -250,77 +245,24 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
     }
 }
 
-@Composable
-private fun FoodListCard(
-    food: FoodItemEntity,
-    energyUnit: EnergyUnit,
-    onTapToLog: () -> Unit,
-    onEdit: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onTapToLog() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = food.displayName(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (food.isSolverStaple) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = "Macro Solver Staple",
-                            tint = CyanFiber,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-                val subtitleParts = buildList {
-                    if (!food.nameDe.isNullOrBlank() && food.nameDe != food.nameEn) add(food.nameDe)
-                    if (food.aliasesCsv.isNotBlank()) add("alias: ${food.aliasesCsv}")
-                    if (!food.defaultPortionLabel.isNullOrBlank() && food.defaultPortionGrams != null) {
-                        add("1 ${food.defaultPortionLabel} = ${food.defaultPortionGrams.roundToInt()}g")
-                    }
-                }
-                if (subtitleParts.isNotEmpty()) {
-                    Text(
-                        text = subtitleParts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    text = "100g: ${UnitConverter.formatEnergy(food.kcalPer100g, energyUnit)} · " +
-                        "P ${food.proteinPer100g.roundToInt()}g · C ${food.carbsPer100g.roundToInt()}g · " +
-                        "F ${food.fatPer100g.roundToInt()}g · Fib ${food.fiberPer100g.roundToInt()}g",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = EmeraldPrimary
-                )
-            }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
+private fun foodSubline(food: FoodItemEntity): String = buildList {
+    if (food.aliasList().isNotEmpty()) add(food.aliasList().take(2).joinToString(", "))
+    add("${food.proteinPer100g.roundToInt()}g protein")
+    if (food.fiberPer100g >= 0.5) add("${food.fiberPer100g.roundToInt()}g fiber")
+    if (food.isSolverStaple) add("solver")
+}.joinToString(" · ")
+
+/** Plain number for a text field: at most two decimals, no trailing ".0". */
+private fun fieldNumber(value: Double?): String =
+    value?.let { BigDecimal(it).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() }.orEmpty()
+
+/** Keeps the exact stored value when the field wasn't touched, so rounding for display never counts as an edit. */
+private fun editedNutrient(text: String, stored: Double?): Double =
+    if (stored != null && text == fieldNumber(stored)) stored else nutrientOrNull(text) ?: 0.0
+
+/** Empty means zero. Null means the text isn't a usable number. */
+private fun nutrientOrNull(text: String): Double? =
+    if (text.isBlank()) 0.0 else MathExpressionParser.evaluate(text)?.takeIf { it >= 0.0 }
 
 @Composable
 private fun QuickPortionLogDialog(
@@ -344,11 +286,14 @@ private fun QuickPortionLogDialog(
         fiberPer100g = food.fiberPer100g
     )
 
-    AlertDialog(
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(food.displayName()) },
+        title = food.displayName(),
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (hasPortion) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -381,7 +326,7 @@ private fun QuickPortionLogDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val presets = if (usePortion && hasPortion) listOf("0.5", "1", "1.5", "2") else listOf("50", "100", "200", "250")
                     presets.forEach { p ->
-                        OutlinedButton(
+                        InkOutlineButton(
                             onClick = { quantityText = p },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.weight(1f)
@@ -391,17 +336,18 @@ private fun QuickPortionLogDialog(
                     }
                 }
 
-                Text(
-                    text = "${grams.roundToInt()}g → ${UnitConverter.formatEnergy(macros.kcal, energyUnit)} · " +
-                        "P ${macros.proteinG.roundToInt()}g · C ${macros.carbsG.roundToInt()}g · " +
-                        "F ${macros.fatG.roundToInt()}g · Fib ${macros.fiberG.roundToInt()}g",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EmeraldPrimary
-                )
+                Column {
+                    Rule(5.dp)
+                    FactRow("${grams.roundToInt()} g", UnitConverter.formatEnergy(macros.kcal, energyUnit), strong = true)
+                    FactRow("Protein", "${macros.proteinG.roundToInt()}g")
+                    FactRow("Carbs", "${macros.carbsG.roundToInt()}g")
+                    FactRow("Fat", "${macros.fatG.roundToInt()}g")
+                    FactRow("Fiber", "${macros.fiberG.roundToInt()}g", rule = false)
+                }
             }
         },
         confirmButton = {
-            Button(
+            InkButton(
                 onClick = {
                     val unitLabel = if (usePortion && hasPortion) food.defaultPortionLabel!! else "g"
                     val gpu = if (usePortion && hasPortion) food.defaultPortionGrams!! else 1.0
@@ -430,19 +376,24 @@ private fun FoodEditorDialog(
     var aliases by remember(initial) { mutableStateOf(initial?.aliasesCsv.orEmpty()) }
     var brand by remember(initial) { mutableStateOf(initial?.brand.orEmpty()) }
     var barcode by remember(initial) { mutableStateOf(initial?.barcode.orEmpty()) }
-    var kcal by remember(initial) { mutableStateOf(initial?.kcalPer100g?.toString() ?: "") }
-    var protein by remember(initial) { mutableStateOf(initial?.proteinPer100g?.toString() ?: "") }
-    var carbs by remember(initial) { mutableStateOf(initial?.carbsPer100g?.toString() ?: "") }
-    var fat by remember(initial) { mutableStateOf(initial?.fatPer100g?.toString() ?: "") }
-    var fiber by remember(initial) { mutableStateOf(initial?.fiberPer100g?.toString() ?: "0") }
+    var kcal by remember(initial) { mutableStateOf(fieldNumber(initial?.kcalPer100g)) }
+    var protein by remember(initial) { mutableStateOf(fieldNumber(initial?.proteinPer100g)) }
+    var carbs by remember(initial) { mutableStateOf(fieldNumber(initial?.carbsPer100g)) }
+    var fat by remember(initial) { mutableStateOf(fieldNumber(initial?.fatPer100g)) }
+    var fiber by remember(initial) { mutableStateOf(fieldNumber(initial?.fiberPer100g)) }
     var portionLabel by remember(initial) { mutableStateOf(initial?.defaultPortionLabel.orEmpty()) }
-    var portionGrams by remember(initial) { mutableStateOf(initial?.defaultPortionGrams?.toString().orEmpty()) }
+    var portionGrams by remember(initial) { mutableStateOf(fieldNumber(initial?.defaultPortionGrams)) }
     var isSolverStaple by remember(initial) { mutableStateOf(initial?.isSolverStaple ?: false) }
     var policy by remember { mutableStateOf(RetroactiveUnitPolicy.KEEP_CANONICAL_GRAMS) }
+    var confirmingDelete by remember(initial) { mutableStateOf(false) }
 
-    AlertDialog(
+    // A typo used to be saved silently as 0, so unreadable numbers now block saving.
+    val nutrients = listOf(kcal, protein, carbs, fat, fiber).map { nutrientOrNull(it) }
+    val portionValid = portionGrams.isBlank() || (MathExpressionParser.evaluate(portionGrams) ?: 0.0) > 0.0
+
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) stringResource(R.string.food_add_new) else stringResource(R.string.food_edit)) },
+        title = if (initial == null) stringResource(R.string.food_add_new) else stringResource(R.string.food_edit),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -492,6 +443,7 @@ private fun FoodEditorDialog(
                     OutlinedTextField(
                         value = kcal,
                         onValueChange = { kcal = it },
+                        isError = nutrientOrNull(kcal) == null,
                         label = { Text("kcal") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -499,6 +451,7 @@ private fun FoodEditorDialog(
                     OutlinedTextField(
                         value = protein,
                         onValueChange = { protein = it },
+                        isError = nutrientOrNull(protein) == null,
                         label = { Text("Prot") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -506,6 +459,7 @@ private fun FoodEditorDialog(
                     OutlinedTextField(
                         value = fiber,
                         onValueChange = { fiber = it },
+                        isError = nutrientOrNull(fiber) == null,
                         label = { Text("Fiber") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -515,6 +469,7 @@ private fun FoodEditorDialog(
                     OutlinedTextField(
                         value = carbs,
                         onValueChange = { carbs = it },
+                        isError = nutrientOrNull(carbs) == null,
                         label = { Text("Carbs") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -522,6 +477,7 @@ private fun FoodEditorDialog(
                     OutlinedTextField(
                         value = fat,
                         onValueChange = { fat = it },
+                        isError = nutrientOrNull(fat) == null,
                         label = { Text("Fat") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -540,6 +496,7 @@ private fun FoodEditorDialog(
                     OutlinedTextField(
                         value = portionGrams,
                         onValueChange = { portionGrams = it },
+                        isError = !portionValid,
                         label = { Text("Grams / Unit") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -558,30 +515,30 @@ private fun FoodEditorDialog(
                 if (initial != null) {
                     HorizontalDivider()
                     Text(
-                        text = "Backwards Compatibility for Past Logs",
+                        text = "If numbers changed, past logs should",
                         style = MaterialTheme.typography.labelMedium,
-                        color = EmeraldPrimary
+                        color = Oxblood
                     )
                     RetroPolicyRow(
                         selected = policy == RetroactiveUnitPolicy.KEEP_CANONICAL_GRAMS,
-                        title = "Keep past grams, adjust unit count & macros",
+                        title = "keep their grams and get the new nutrition",
                         onClick = { policy = RetroactiveUnitPolicy.KEEP_CANONICAL_GRAMS }
                     )
                     RetroPolicyRow(
                         selected = policy == RetroactiveUnitPolicy.RECALCULATE_CANONICAL_GRAMS,
-                        title = "Keep unit count (e.g. 2 scoops), recalc past grams",
+                        title = "keep their count (2 scoops) and get new grams",
                         onClick = { policy = RetroactiveUnitPolicy.RECALCULATE_CANONICAL_GRAMS }
                     )
                     RetroPolicyRow(
                         selected = policy == RetroactiveUnitPolicy.KEEP_SNAPSHOT_UNCHANGED,
-                        title = "Leave historical logs untouched",
+                        title = "stay exactly as they are",
                         onClick = { policy = RetroactiveUnitPolicy.KEEP_SNAPSHOT_UNCHANGED }
                     )
                 }
             }
         },
         confirmButton = {
-            Button(
+            InkButton(
                 onClick = {
                     val entity = (initial ?: FoodItemEntity(
                         nameEn = "",
@@ -595,11 +552,11 @@ private fun FoodEditorDialog(
                         aliasesCsv = aliases.trim(),
                         brand = brand.trim().takeIf { it.isNotBlank() },
                         barcode = barcode.trim().takeIf { it.isNotBlank() },
-                        kcalPer100g = MathExpressionParser.evaluate(kcal) ?: 0.0,
-                        proteinPer100g = MathExpressionParser.evaluate(protein) ?: 0.0,
-                        carbsPer100g = MathExpressionParser.evaluate(carbs) ?: 0.0,
-                        fatPer100g = MathExpressionParser.evaluate(fat) ?: 0.0,
-                        fiberPer100g = MathExpressionParser.evaluate(fiber) ?: 0.0,
+                        kcalPer100g = editedNutrient(kcal, initial?.kcalPer100g),
+                        proteinPer100g = editedNutrient(protein, initial?.proteinPer100g),
+                        carbsPer100g = editedNutrient(carbs, initial?.carbsPer100g),
+                        fatPer100g = editedNutrient(fat, initial?.fatPer100g),
+                        fiberPer100g = editedNutrient(fiber, initial?.fiberPer100g),
                         defaultPortionLabel = portionLabel.trim().takeIf { it.isNotBlank() },
                         defaultPortionGrams = MathExpressionParser.evaluate(portionGrams)?.takeIf { it > 0.0 },
                         isSolverStaple = isSolverStaple,
@@ -607,7 +564,7 @@ private fun FoodEditorDialog(
                     )
                     onSave(entity, initial?.defaultPortionLabel, policy)
                 },
-                enabled = nameEn.isNotBlank()
+                enabled = nameEn.isNotBlank() && nutrients.none { it == null } && portionValid
             ) {
                 Text(stringResource(R.string.action_save))
             }
@@ -615,8 +572,11 @@ private fun FoodEditorDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { if (confirmingDelete) onDelete() else confirmingDelete = true }) {
+                        Text(
+                            text = stringResource(if (confirmingDelete) R.string.action_delete_confirm else R.string.action_delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
@@ -641,6 +601,7 @@ private fun RetroPolicyRow(selected: Boolean, title: String, onClick: () -> Unit
 @Composable
 private fun BatchRecipeDialog(
     allFoods: List<FoodItemEntity>,
+    energyUnit: EnergyUnit,
     rankFoods: (String) -> List<FoodItemEntity>,
     onDismiss: () -> Unit,
     onSaveRecipe: (String, Double?, List<Pair<FoodItemEntity, Double>>) -> Unit
@@ -661,9 +622,9 @@ private fun BatchRecipeDialog(
     val totalKcal = ingredients.sumOf { (f, g) -> f.kcalPer100g * g / 100.0 }
     val totalProtein = ingredients.sumOf { (f, g) -> f.proteinPer100g * g / 100.0 }
 
-    AlertDialog(
+    LabelDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.recipe_new)) },
+        title = stringResource(R.string.recipe_new),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -717,10 +678,10 @@ private fun BatchRecipeDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    Button(
+                    InkButton(
                         onClick = {
-                            val food = pickedFood ?: return@Button
-                            val g = MathExpressionParser.evaluate(rawGramsText) ?: return@Button
+                            val food = pickedFood ?: return@InkButton
+                            val g = MathExpressionParser.evaluate(rawGramsText) ?: return@InkButton
                             if (g > 0.0) {
                                 ingredients.add(food to g)
                                 query = ""
@@ -747,16 +708,16 @@ private fun BatchRecipeDialog(
                         val kcal100 = totalKcal * 100.0 / yieldG
                         val prot100 = totalProtein * 100.0 / yieldG
                         Text(
-                            text = "Cooked per 100g: ${kcal100.roundToInt()} kcal · ${prot100.roundToInt()}g P (pot: ${yieldG.roundToInt()}g)",
+                            text = "Cooked per 100g: ${UnitConverter.formatEnergy(kcal100, energyUnit)} · ${prot100.roundToInt()}g P (pot: ${yieldG.roundToInt()}g)",
                             style = MaterialTheme.typography.labelMedium,
-                            color = EmeraldPrimary
+                            color = Oxblood
                         )
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
+            InkButton(
                 onClick = {
                     onSaveRecipe(
                         name,

@@ -14,12 +14,10 @@ import com.gabagool.app.data.db.RecipeIngredientEntity
 import com.gabagool.app.data.db.ReminderEntity
 import com.gabagool.app.data.db.WeightEntryEntity
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 data class GabagoolBackup(
@@ -45,11 +43,8 @@ data class BackupRestoreSummary(
     val sourceSchemaVersion: Int
 )
 
-/**
- * Forward- and backwards-compatible versioned JSON backup/restore engine.
- * Supports migrating older backup payloads cleanly into the current schema.
- */
-class BackupManager(private val db: GabagoolDatabase) {
+/** Reads and writes backup files. Kept apart from the database so it can be tested on its own. */
+object BackupCodec {
 
     private val json = Json {
         prettyPrint = true
@@ -57,8 +52,51 @@ class BackupManager(private val db: GabagoolDatabase) {
         encodeDefaults = true
     }
 
+    fun encode(backup: GabagoolBackup): String = json.encodeToString(GabagoolBackup.serializer(), backup)
+
+    /**
+     * Rejects anything that isn't clearly one of our backups. Every field has a default, so without this
+     * check any JSON file (even "{}") would parse as an empty backup and a restore would wipe the diary.
+     */
+    fun decode(rawJson: String): GabagoolBackup {
+        val rootObj = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() as? JsonObject
+        val sourceVersion = rootObj?.get("schemaVersion")?.let { it as? JsonPrimitive }?.intOrNull
+        require(rootObj != null && sourceVersion != null && REQUIRED_KEYS.all { it in rootObj }) {
+            "this isn't a Gabagool backup"
+        }
+        require(sourceVersion <= DatabaseMigrations.CURRENT_SCHEMA_VERSION) {
+            "this backup is from a newer app version, update the app first"
+        }
+        return json.decodeFromJsonElement(GabagoolBackup.serializer(), migrateJsonObject(rootObj, sourceVersion))
+    }
+
+    private val REQUIRED_KEYS = listOf("settings", "foods", "foodLogs", "weightEntries")
+
+    /**
+     * Stepwise JSON migration hook for future schema versions (v1 -> v2 -> ...).
+     */
+    private fun migrateJsonObject(source: JsonObject, fromVersion: Int): JsonObject {
+        var current = source
+        var version = fromVersion
+        while (version < DatabaseMigrations.CURRENT_SCHEMA_VERSION) {
+            current = when (version) {
+                // Future v1 -> v2 transforms live here
+                else -> current
+            }
+            version++
+        }
+        return current
+    }
+}
+
+/**
+ * Forward- and backwards-compatible versioned JSON backup/restore engine.
+ * Supports migrating older backup payloads cleanly into the current schema.
+ */
+class BackupManager(private val db: GabagoolDatabase) {
+
     suspend fun exportToJson(): String {
-        val backup = GabagoolBackup(
+        val backup = db.withTransaction { GabagoolBackup(
             schemaVersion = DatabaseMigrations.CURRENT_SCHEMA_VERSION,
             appVersion = BuildConfig.VERSION_NAME,
             exportedAtEpochMs = System.currentTimeMillis(),
@@ -71,19 +109,12 @@ class BackupManager(private val db: GabagoolDatabase) {
             dayStates = db.foodLogDao().getAllDayStatesOnce(),
             weightEntries = db.weightDao().getAllWeightsOnce(),
             reminders = db.reminderDao().getAllRemindersOnce()
-        )
-        return json.encodeToString(backup)
-    }
-
-    fun parseAndMigrate(rawJson: String): GabagoolBackup {
-        val rootObj = json.parseToJsonElement(rawJson).jsonObject
-        val sourceVersion = rootObj["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
-        val migratedObj = migrateJsonObject(rootObj, sourceVersion)
-        return json.decodeFromJsonElement(GabagoolBackup.serializer(), migratedObj)
+        ) }
+        return BackupCodec.encode(backup)
     }
 
     suspend fun importFromJson(rawJson: String): BackupRestoreSummary {
-        val backup = parseAndMigrate(rawJson)
+        val backup = BackupCodec.decode(rawJson)
         db.withTransaction {
             db.foodLogDao().clearAll()
             db.foodLogDao().clearAllDayStates()
@@ -109,21 +140,5 @@ class BackupManager(private val db: GabagoolDatabase) {
             remindersRestored = backup.reminders.size,
             sourceSchemaVersion = backup.schemaVersion
         )
-    }
-
-    /**
-     * Stepwise JSON migration hook for future schema versions (v1 -> v2 -> ...).
-     */
-    private fun migrateJsonObject(source: JsonObject, fromVersion: Int): JsonObject {
-        var current = source
-        var version = fromVersion
-        while (version < DatabaseMigrations.CURRENT_SCHEMA_VERSION) {
-            current = when (version) {
-                // Future v1 -> v2 transforms live here
-                else -> current
-            }
-            version++
-        }
-        return current
     }
 }

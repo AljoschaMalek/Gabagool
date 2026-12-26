@@ -45,6 +45,16 @@ data class FoodItemEntity(
         .map { it.trim().lowercase() }
         .filter { it.isNotEmpty() }
 
+    /** True when nothing that past logs were calculated from has changed. */
+    fun hasSameNutritionAndPortionAs(other: FoodItemEntity): Boolean =
+        kcalPer100g == other.kcalPer100g &&
+            proteinPer100g == other.proteinPer100g &&
+            carbsPer100g == other.carbsPer100g &&
+            fatPer100g == other.fatPer100g &&
+            fiberPer100g == other.fiberPer100g &&
+            defaultPortionLabel == other.defaultPortionLabel &&
+            defaultPortionGrams == other.defaultPortionGrams
+
     fun displayName(preferGerman: Boolean = false): String {
         val base = if (preferGerman && !nameDe.isNullOrBlank()) nameDe else nameEn
         return if (!brand.isNullOrBlank()) "$base ($brand)" else base
@@ -127,7 +137,19 @@ data class FoodLogEntity(
     val fatG: Double,
     val fiberG: Double,
     val isQuickEstimate: Boolean = false
-)
+) {
+    /** Same food, different amount: scales quantity and every nutrient together. */
+    fun scaledBy(factor: Double): FoodLogEntity = copy(
+        canonicalGrams = canonicalGrams * factor,
+        // An estimate is always "1 est"; only its numbers change.
+        inputQuantity = if (isQuickEstimate) inputQuantity else inputQuantity * factor,
+        kcal = kcal * factor,
+        proteinG = proteinG * factor,
+        carbsG = carbsG * factor,
+        fatG = fatG * factor,
+        fiberG = fiberG * factor
+    )
+}
 
 @Serializable
 @Entity(tableName = "day_states")

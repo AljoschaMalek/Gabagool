@@ -41,6 +41,10 @@ object WeightTrendEngine {
 
     private const val KCAL_PER_KG_BODY_TISSUE = 7700.0
 
+    /** Below this, day-to-day water weight swamps any real change. */
+    private const val MIN_SPAN_DAYS = 10L
+    private const val MIN_WEIGH_INS = 4
+
     /**
      * Continuous-time exponential moving average:
      *   alpha(dt) = 1 - exp(-dt / tauDays)
@@ -96,6 +100,10 @@ object WeightTrendEngine {
      * Adaptive TDEE estimation over a trailing window (default 28 days).
      * Ignores unlogged or clearly incomplete days (< minValidIntakeKcal) so missed logging
      * does not corrupt the maintenance calorie estimate.
+     *
+     * The rate of change is a least-squares fit through the raw weigh-ins. The smoothed trend is good to
+     * look at but lags by about [computeTrend]'s tau, which hides roughly a third of the real change
+     * over a 28-day window and would pull the estimate towards the current intake.
      */
     fun estimateAdaptiveTdee(
         trendPoints: List<TrendPoint>,
@@ -103,32 +111,36 @@ object WeightTrendEngine {
         windowDays: Long = 28L,
         minValidIntakeKcal: Double = 600.0
     ): AdaptiveTdeeResult {
-        if (trendPoints.size < 2) {
+        if (trendPoints.size < MIN_WEIGH_INS) {
             return AdaptiveTdeeResult(null, null, null, 0, 0, TdeeConfidence.INSUFFICIENT)
         }
 
         val endPoint = trendPoints.last()
         val windowStart = endPoint.date.minusDays(windowDays)
-        val startPoint = trendPoints.firstOrNull { !it.date.isBefore(windowStart) } ?: trendPoints.first()
+        val windowPoints = trendPoints.filter { !it.date.isBefore(windowStart) }
+        val startPoint = windowPoints.first()
 
         val spanDays = ChronoUnit.DAYS.between(startPoint.date, endPoint.date)
-        if (spanDays < 6L) {
+        if (spanDays < MIN_SPAN_DAYS || windowPoints.size < MIN_WEIGH_INS) {
             return AdaptiveTdeeResult(null, null, null, 0, spanDays, TdeeConfidence.INSUFFICIENT)
         }
 
         val validIntakes = dailyKcalByDate.entries
             .filter { (date, kcal) ->
                 !date.isBefore(startPoint.date) &&
-                    !date.isAfter(endPoint.date) &&
+                    // Food eaten on the last weigh-in day isn't on the scale yet (and may be half-logged).
+                    date.isBefore(endPoint.date) &&
                     kcal >= minValidIntakeKcal
             }
             .map { it.value }
 
+        val deltaKgPerDay = slopeKgPerDay(windowPoints)
+        val deltaKgPerWeek = deltaKgPerDay * 7.0
+
         if (validIntakes.size < 5) {
-            val deltaPerWeek = ((endPoint.trendWeightKg - startPoint.trendWeightKg) / spanDays.toDouble()) * 7.0
             return AdaptiveTdeeResult(
                 estimatedTdeeKcal = null,
-                trendDeltaKgPerWeek = deltaPerWeek,
+                trendDeltaKgPerWeek = deltaKgPerWeek,
                 avgDailyIntakeKcal = validIntakes.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
                 validIntakeDays = validIntakes.size,
                 spanDays = spanDays,
@@ -137,9 +149,6 @@ object WeightTrendEngine {
         }
 
         val avgIntake = validIntakes.average()
-        val deltaKg = endPoint.trendWeightKg - startPoint.trendWeightKg
-        val deltaKgPerDay = deltaKg / spanDays.toDouble()
-        val deltaKgPerWeek = deltaKgPerDay * 7.0
         val dailyEnergyImbalanceKcal = deltaKgPerDay * KCAL_PER_KG_BODY_TISSUE
         val rawTdee = (avgIntake - dailyEnergyImbalanceKcal).coerceIn(1000.0, 5500.0)
 
@@ -158,5 +167,16 @@ object WeightTrendEngine {
             spanDays = spanDays,
             confidence = confidence
         )
+    }
+
+    private fun slopeKgPerDay(points: List<TrendPoint>): Double {
+        val origin = points.first().date
+        val xs = points.map { ChronoUnit.DAYS.between(origin, it.date).toDouble() }
+        val ys = points.map { it.rawWeightKg }
+        val meanX = xs.average()
+        val meanY = ys.average()
+        val varianceX = xs.sumOf { (it - meanX) * (it - meanX) }
+        if (varianceX == 0.0) return 0.0
+        return xs.zip(ys).sumOf { (x, y) -> (x - meanX) * (y - meanY) } / varianceX
     }
 }

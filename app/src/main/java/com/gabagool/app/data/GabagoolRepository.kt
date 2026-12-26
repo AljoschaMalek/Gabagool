@@ -49,6 +49,11 @@ class GabagoolRepository(
         settingsDao.upsert(settings.copy(id = 1))
     }
 
+    /** Read-modify-write in one transaction, so two quick taps can't overwrite each other. */
+    suspend fun updateSettings(transform: (AppSettingsEntity) -> AppSettingsEntity) {
+        db.withTransaction { saveSettings(transform(getSettingsOnce())) }
+    }
+
     // Foods
     fun observeAllFoods(): Flow<List<FoodItemEntity>> = foodDao.observeAllFoods()
     fun observeSolverStaples(): Flow<List<FoodItemEntity>> = foodDao.observeSolverStaples()
@@ -56,6 +61,7 @@ class GabagoolRepository(
     fun rankFoodsForQuery(foods: List<FoodItemEntity>, rawQuery: String): List<FoodItemEntity> {
         val q = rawQuery.trim().lowercase()
         if (q.isEmpty()) return foods
+        val words = q.split(Regex("\\s+"))
 
         return foods.mapNotNull { food ->
             val aliases = food.aliasList()
@@ -69,6 +75,9 @@ class GabagoolRepository(
                 nameEn.startsWith(q) || nameDe.startsWith(q) -> 500
                 nameEn.contains(q) || nameDe.contains(q) -> 300
                 brand.contains(q) || aliases.any { it.contains(q) } -> 150
+                words.size > 1 && words.all { w ->
+                    nameEn.contains(w) || nameDe.contains(w) || brand.contains(w) || aliases.any { it.contains(w) }
+                } -> 100
                 else -> 0
             }
             if (matchScore == 0) null else food to (matchScore + food.useCount.coerceAtMost(200))
@@ -77,9 +86,13 @@ class GabagoolRepository(
             .map { it.first }
     }
 
-    suspend fun saveFood(food: FoodItemEntity): Long = foodDao.insert(
-        food.copy(updatedAtEpochMs = System.currentTimeMillis())
-    )
+    /** Updates in place when the food exists: a REPLACE insert would delete the row and its recipe ingredients. */
+    suspend fun saveFood(food: FoodItemEntity): Long {
+        val stamped = food.copy(updatedAtEpochMs = System.currentTimeMillis())
+        if (food.id == 0L) return foodDao.insert(stamped)
+        foodDao.update(stamped)
+        return food.id
+    }
 
     /**
      * Backwards-compatible food & unit update.
@@ -92,9 +105,12 @@ class GabagoolRepository(
         policy: RetroactiveUnitPolicy
     ) {
         db.withTransaction {
+            val previous = foodDao.getById(updatedFood.id)
             foodDao.update(updatedFood.copy(updatedAtEpochMs = System.currentTimeMillis()))
 
             if (policy == RetroactiveUnitPolicy.KEEP_SNAPSHOT_UNCHANGED) return@withTransaction
+            // Editing only a name or alias must not touch history the user chose to keep earlier.
+            if (previous != null && previous.hasSameNutritionAndPortionAs(updatedFood)) return@withTransaction
 
             val pastLogs = logDao.getLogsForFoodOnce(updatedFood.id)
             if (pastLogs.isEmpty()) return@withTransaction
@@ -264,13 +280,15 @@ class GabagoolRepository(
         }
     }
 
-    suspend fun logMealPreset(presetId: Long, logicalDate: String, multiplier: Double = 1.0) {
+    /** Returns the new log ids. Shorter than the preset if some of its foods were deleted since. */
+    suspend fun logMealPreset(presetId: Long, logicalDate: String, multiplier: Double = 1.0): List<Long> {
         val items = foodDao.getPresetItems(presetId)
+        val ids = mutableListOf<Long>()
         for (item in items) {
             val food = foodDao.getById(item.foodId) ?: continue
             val grams = item.canonicalGrams * multiplier
             val qty = item.inputQuantity * multiplier
-            logFood(
+            ids += logFood(
                 food = food,
                 logicalDate = logicalDate,
                 canonicalGrams = grams,
@@ -278,6 +296,14 @@ class GabagoolRepository(
                 unitLabel = item.unitLabel,
                 gramsPerUnit = if (qty > 0) grams / qty else 1.0
             )
+        }
+        return ids
+    }
+
+    suspend fun restoreMealPreset(preset: MealPresetEntity, items: List<MealPresetItemEntity>) {
+        db.withTransaction {
+            val presetId = foodDao.insertPreset(preset.copy(id = 0))
+            foodDao.insertPresetItems(items.map { it.copy(id = 0, presetId = presetId) })
         }
     }
 
@@ -370,9 +396,9 @@ class GabagoolRepository(
         return logDao.insert(entry)
     }
 
-    suspend fun copyLogsFromDate(sourceLogicalDate: String, targetLogicalDate: String): Int {
+    suspend fun copyLogsFromDate(sourceLogicalDate: String, targetLogicalDate: String): List<Long> {
         val sourceLogs = logDao.getLogsForDateOnce(sourceLogicalDate)
-        if (sourceLogs.isEmpty()) return 0
+        if (sourceLogs.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
         val copies = sourceLogs.mapIndexed { idx, log ->
             log.copy(
@@ -381,11 +407,15 @@ class GabagoolRepository(
                 loggedAtEpochMs = now + idx
             )
         }
-        logDao.insertAll(copies)
-        return copies.size
+        return logDao.insertAll(copies)
     }
 
+    suspend fun updateLog(log: FoodLogEntity) = logDao.update(log)
     suspend fun deleteLog(log: FoodLogEntity) = logDao.delete(log)
+    suspend fun deleteLogs(ids: List<Long>) = logDao.deleteByIds(ids)
+
+    /** Puts a deleted log back under a fresh id, so list rows never inherit the old swiped-away state. */
+    suspend fun restoreLog(log: FoodLogEntity) = logDao.insert(log.copy(id = 0))
 
     // Day State (Maintenance Day toggle)
     fun observeDayState(logicalDate: String): Flow<DayStateEntity?> =
@@ -413,6 +443,7 @@ class GabagoolRepository(
     }
 
     suspend fun deleteWeight(entry: WeightEntryEntity) = weightDao.delete(entry)
+    suspend fun restoreWeight(entry: WeightEntryEntity) = weightDao.insert(entry.copy(id = 0))
 
     // Reminders
     fun observeAllReminders(): Flow<List<ReminderEntity>> = reminderDao.observeAllReminders()

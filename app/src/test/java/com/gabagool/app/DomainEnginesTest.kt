@@ -94,15 +94,15 @@ class DomainEnginesTest {
         assertTrue(NutritionCalculator.satietyScore(quark) > NutritionCalculator.satietyScore(oil) + 50)
 
         val bank = NutritionCalculator.calculateWeeklyBank(
-            entries = listOf(
+            listOf(
                 DailyBankEntry("2026-12-20", 1700.0, 1900.0, hasLogs = true),
                 DailyBankEntry("2026-12-21", 0.0, 1900.0, hasLogs = false), // skipped day ignored!
                 DailyBankEntry("2026-12-22", 1800.0, 1900.0, hasLogs = true)
-            ),
-            todayIso = "2026-12-22"
+            )
         )
         assertEquals(300.0, bank.bankedKcal, 0.001)
         assertEquals(2, bank.activeDays)
+        assertEquals(0.0, NutritionCalculator.calculateWeeklyBank(emptyList()).bankedKcal, 0.001)
     }
 
     @Test
@@ -125,7 +125,7 @@ class DomainEnginesTest {
 
         val tdee = WeightTrendEngine.estimateAdaptiveTdee(trend, intakeMap)
         assertNotNull(tdee.estimatedTdeeKcal)
-        assertTrue("Expected TDEE near 2400..2600, got ${tdee.estimatedTdeeKcal}", tdee.estimatedTdeeKcal!! in 2250..2700)
+        assertTrue("Expected TDEE near 2500, got ${tdee.estimatedTdeeKcal}", tdee.estimatedTdeeKcal!! in 2480..2520)
         assertTrue(tdee.confidence == TdeeConfidence.MEDIUM || tdee.confidence == TdeeConfidence.HIGH)
     }
 

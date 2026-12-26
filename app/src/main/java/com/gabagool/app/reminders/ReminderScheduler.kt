@@ -15,8 +15,6 @@ import java.time.ZonedDateTime
 object ReminderScheduler {
     const val CHANNEL_ID = "gabagool_reminders"
     const val EXTRA_REMINDER_ID = "extra_reminder_id"
-    const val EXTRA_REMINDER_TITLE = "extra_reminder_title"
-    const val EXTRA_REMINDER_MESSAGE = "extra_reminder_message"
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -108,8 +106,6 @@ object ReminderScheduler {
     private fun buildPendingIntent(context: Context, reminder: ReminderEntity): PendingIntent {
         val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
             putExtra(EXTRA_REMINDER_ID, reminder.id)
-            putExtra(EXTRA_REMINDER_TITLE, reminder.title)
-            putExtra(EXTRA_REMINDER_MESSAGE, reminder.message)
         }
         return PendingIntent.getBroadcast(
             context,

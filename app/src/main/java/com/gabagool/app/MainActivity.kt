@@ -1,24 +1,26 @@
 package com.gabagool.app
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,21 +29,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.ui.GabagoolViewModel
+import com.gabagool.app.ui.components.InkTabs
+import com.gabagool.app.ui.components.OutlineWidth
+import com.gabagool.app.ui.components.Rule
 import com.gabagool.app.ui.screens.FoodsScreen
 import com.gabagool.app.ui.screens.SettingsScreen
 import com.gabagool.app.ui.screens.TodayScreen
 import com.gabagool.app.ui.screens.WeightScreen
 import com.gabagool.app.ui.theme.GabagoolTheme
+import com.gabagool.app.ui.theme.Paper
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is always light, so the system bar icons must stay dark even when the phone is in dark mode.
+        val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
             GabagoolTheme {
                 GabagoolRoot()
@@ -50,44 +62,58 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class NavTab(
-    val labelRes: Int,
-    val icon: ImageVector
-)
-
 @Composable
 private fun GabagoolRoot(viewModel: GabagoolViewModel = viewModel()) {
-    val tabs = remember {
-        listOf(
-            NavTab(R.string.nav_today, Icons.Default.Today),
-            NavTab(R.string.nav_foods, Icons.Default.Restaurant),
-            NavTab(R.string.nav_weight, Icons.Default.MonitorWeight),
-            NavTab(R.string.nav_settings, Icons.Default.Settings)
-        )
-    }
-
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) {
-        viewModel.messages.collectLatest { msg ->
-            snackbarHostState.showSnackbar(msg)
+        viewModel.messages.collectLatest { message ->
+            val result = snackbarHostState.showSnackbar(
+                message = message.text,
+                actionLabel = if (message.undo != null) "Undo" else null,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) message.undo?.invoke()
+        }
+    }
+
+    // Catches the day changing, both on return to the app and while it sits open past the rollover hour.
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                viewModel.syncToday()
+                delay(60_000)
+            }
         }
     }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = Paper,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar {
-                tabs.forEachIndexed { index, tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
-                        label = { Text(stringResource(tab.labelRes)) }
-                    )
-                }
+            Column(
+                Modifier
+                    .background(Paper)
+                    .navigationBarsPadding()
+            ) {
+                Rule(OutlineWidth)
+                InkTabs(
+                    labels = listOf(
+                        stringResource(R.string.nav_today),
+                        stringResource(R.string.nav_foods),
+                        stringResource(R.string.nav_weight),
+                        stringResource(R.string.nav_settings)
+                    ),
+                    selected = selectedTab,
+                    onSelect = { selectedTab = it },
+                    outlined = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                )
             }
         }
     ) { innerPadding ->
@@ -95,6 +121,8 @@ private fun GabagoolRoot(viewModel: GabagoolViewModel = viewModel()) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
         ) {
             when (selectedTab) {
                 0 -> TodayScreen(viewModel)

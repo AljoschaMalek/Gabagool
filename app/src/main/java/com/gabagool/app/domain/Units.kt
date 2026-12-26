@@ -69,6 +69,9 @@ object UnitConverter {
         EnergyUnit.KJ -> value / KJ_PER_KCAL
     }
 
+    /** Bare number in the display unit, for places that show the unit elsewhere. */
+    fun energyValue(kcal: Double, unit: EnergyUnit): String = kcalToDisplay(kcal, unit).roundToInt().toString()
+
     fun formatEnergy(kcal: Double, unit: EnergyUnit): String {
         val value = kcalToDisplay(kcal, unit).roundToInt()
         return "$value ${unit.symbol}"

@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 sealed interface BarcodeUiState {
     data object Idle : BarcodeUiState
@@ -64,6 +66,9 @@ data class TodayDashboardState(
     val weeklyBank: WeeklyBankSummary = WeeklyBankSummary(0.0, 0.0, 0.0, 0)
 )
 
+/** A snackbar line, with an optional way back. */
+data class UiMessage(val text: String, val undo: (() -> Unit)? = null)
+
 data class WeightAnalyticsState(
     val entries: List<WeightEntryEntity> = emptyList(),
     val trendPoints: List<TrendPoint> = emptyList(),
@@ -77,16 +82,18 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
     private val repo = app.repository
     private val backupManager = app.backupManager
 
-    private val _selectedDate = MutableStateFlow(LogicalDateCalculator.logicalDateFor())
+    private val _today = MutableStateFlow(LogicalDateCalculator.logicalDateFor())
+
+    /** The current logging day, which changes at the rollover hour. Kept fresh by [syncToday]. */
+    val today: StateFlow<LocalDate> = _today.asStateFlow()
+
+    private val _selectedDate = MutableStateFlow(_today.value)
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
 
     val settings: StateFlow<AppSettingsEntity> = repo.observeSettings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettingsEntity())
 
     val allFoods: StateFlow<List<FoodItemEntity>> = repo.observeAllFoods()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    val solverStaples: StateFlow<List<FoodItemEntity>> = repo.observeSolverStaples()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val mealPresets: StateFlow<List<MealPresetEntity>> = repo.observeMealPresets()
@@ -98,7 +105,7 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
     private val _barcodeState = MutableStateFlow<BarcodeUiState>(BarcodeUiState.Idle)
     val barcodeState: StateFlow<BarcodeUiState> = _barcodeState.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
     private val selectedDateIso = selectedDate.map { LogicalDateCalculator.formatIso(it) }
@@ -111,11 +118,12 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         repo.observeDayState(iso)
     }
 
-    private val weeklyBankFlow = combine(selectedDate, settings) { date, cfg -> date to cfg }
-        .flatMapLatest { (date, cfg) ->
-            val start = date.minusDays(6)
+    private val weeklyBankFlow = combine(selectedDate, settings, today) { date, cfg, now -> Triple(date, cfg, now) }
+        .flatMapLatest { (date, cfg, now) ->
+            val lastFinishedDay = if (date.isBefore(now)) date else now.minusDays(1)
+            val start = lastFinishedDay.minusDays(6)
             val startIso = LogicalDateCalculator.formatIso(start)
-            val endIso = LogicalDateCalculator.formatIso(date)
+            val endIso = LogicalDateCalculator.formatIso(lastFinishedDay)
             combine(
                 repo.observeDailyKcalRange(startIso, endIso),
                 repo.observeDayStatesRange(startIso, endIso)
@@ -134,7 +142,7 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
                         hasLogs = logged > 0.0
                     )
                 }
-                NutritionCalculator.calculateWeeklyBank(entries, endIso)
+                NutritionCalculator.calculateWeeklyBank(entries)
             }
         }
 
@@ -188,20 +196,32 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeightAnalyticsState())
 
-    init {
-        viewModelScope.launch {
-            val cfg = repo.getSettingsOnce()
-            _selectedDate.value = LogicalDateCalculator.logicalDateFor(rolloverHour = cfg.rolloverHour)
-        }
+    /**
+     * Re-reads which day it is. Called while the app is visible, because Android can keep it alive
+     * overnight: breakfast would otherwise land on yesterday. A day the user browsed to stays put.
+     */
+    suspend fun syncToday() {
+        val now = LogicalDateCalculator.logicalDateFor(rolloverHour = repo.getSettingsOnce().rolloverHour)
+        if (_selectedDate.value == _today.value) _selectedDate.value = now
+        _today.value = now
     }
+
+    private fun say(text: String, undo: (() -> Unit)? = null) {
+        _messages.tryEmit(UiMessage(text, undo))
+    }
+
+    /** " for Dec 24" when the user is logging to a day other than today. */
+    private fun dayNote(date: LocalDate): String =
+        if (date == _today.value) "" else " for ${date.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))}"
+
+    private fun undoLogs(ids: List<Long>): () -> Unit = { viewModelScope.launch { repo.deleteLogs(ids) } }
 
     fun shiftDate(days: Long) {
         _selectedDate.value = _selectedDate.value.plusDays(days)
     }
 
     fun jumpToToday() {
-        val rollover = settings.value.rolloverHour
-        _selectedDate.value = LogicalDateCalculator.logicalDateFor(rolloverHour = rollover)
+        _selectedDate.value = _today.value
     }
 
     fun rankFoods(query: String): List<FoodItemEntity> =
@@ -213,7 +233,7 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         val remProtein = (state.settings.proteinTargetG - state.totals.proteinG).coerceAtLeast(0.0)
         val remFiber = (state.settings.fiberTargetG - state.totals.fiberG).coerceAtLeast(0.0)
 
-        val candidates = solverStaples.value.map { food ->
+        val candidates = allFoods.value.filter { it.isSolverStaple }.map { food ->
             val step = when {
                 food.defaultPortionGrams != null && food.defaultPortionGrams in 5.0..60.0 -> food.defaultPortionGrams
                 food.kcalPer100g >= 300.0 -> 15.0
@@ -266,36 +286,32 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         gramsPerUnit: Double = 1.0
     ) {
         if (canonicalGrams <= 0.0) return
-        val dateIso = LogicalDateCalculator.formatIso(_selectedDate.value)
+        val date = _selectedDate.value
         viewModelScope.launch {
-            repo.logFood(
+            val id = repo.logFood(
                 food = food,
-                logicalDate = dateIso,
+                logicalDate = LogicalDateCalculator.formatIso(date),
                 canonicalGrams = canonicalGrams,
                 inputQuantity = inputQuantity,
                 unitLabel = unitLabel,
                 gramsPerUnit = gramsPerUnit
             )
-            _messages.tryEmit("Logged ${food.displayName()}")
+            say("Logged ${food.displayName()}${dayNote(date)}", undoLogs(listOf(id)))
         }
     }
 
+    private suspend fun logGrams(items: List<Pair<FoodItemEntity, Double>>, date: LocalDate): List<Long> =
+        items.filter { it.second > 0.0 }.map { (food, grams) ->
+            repo.logFood(food = food, logicalDate = LogicalDateCalculator.formatIso(date), canonicalGrams = grams)
+        }
+
     fun logSolverSuggestion(suggestion: SolverSuggestion) {
         val foodsById = allFoods.value.associateBy { it.id }
-        val dateIso = LogicalDateCalculator.formatIso(_selectedDate.value)
+        val items = suggestion.items.mapNotNull { pick -> foodsById[pick.candidate.foodId]?.let { it to pick.grams } }
+        val date = _selectedDate.value
         viewModelScope.launch {
-            suggestion.items.forEach { pick ->
-                val food = foodsById[pick.candidate.foodId] ?: return@forEach
-                repo.logFood(
-                    food = food,
-                    logicalDate = dateIso,
-                    canonicalGrams = pick.grams,
-                    inputQuantity = pick.grams,
-                    unitLabel = "g",
-                    gramsPerUnit = 1.0
-                )
-            }
-            _messages.tryEmit("Logged macro solver combo")
+            val ids = logGrams(items, date)
+            say("Logged solver combo${dayNote(date)}", undoLogs(ids))
         }
     }
 
@@ -307,49 +323,48 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         fatG: Double,
         fiberG: Double
     ) {
-        val dateIso = LogicalDateCalculator.formatIso(_selectedDate.value)
+        val date = _selectedDate.value
         viewModelScope.launch {
-            repo.logQuickEstimate(dateIso, label, kcal, proteinG, carbsG, fatG, fiberG)
-            _messages.tryEmit("Logged quick estimate")
+            val id = repo.logQuickEstimate(
+                LogicalDateCalculator.formatIso(date), label.trim(), kcal, proteinG, carbsG, fatG, fiberG
+            )
+            say("Logged estimate${dayNote(date)}", undoLogs(listOf(id)))
         }
     }
 
     fun logBowlItems(items: List<Pair<FoodItemEntity, Double>>) {
-        val dateIso = LogicalDateCalculator.formatIso(_selectedDate.value)
+        val date = _selectedDate.value
         viewModelScope.launch {
-            items.filter { it.second > 0.0 }.forEach { (food, grams) ->
-                repo.logFood(
-                    food = food,
-                    logicalDate = dateIso,
-                    canonicalGrams = grams,
-                    inputQuantity = grams,
-                    unitLabel = "g",
-                    gramsPerUnit = 1.0
-                )
-            }
-            _messages.tryEmit("Logged ${items.size} bowl items")
+            val ids = logGrams(items, date)
+            say("Logged ${ids.size} bowl items${dayNote(date)}", undoLogs(ids))
         }
     }
 
     fun copyYesterday() {
         val target = _selectedDate.value
-        val source = target.minusDays(1)
         viewModelScope.launch {
-            val count = repo.copyLogsFromDate(
-                LogicalDateCalculator.formatIso(source),
+            val ids = repo.copyLogsFromDate(
+                LogicalDateCalculator.formatIso(target.minusDays(1)),
                 LogicalDateCalculator.formatIso(target)
             )
-            if (count > 0) {
-                _messages.tryEmit("Copied $count items from yesterday")
-            } else {
-                _messages.tryEmit("No entries logged yesterday")
-            }
+            if (ids.isEmpty()) say("Nothing logged the day before")
+            else say("Copied ${ids.size} items from the day before", undoLogs(ids))
+        }
+    }
+
+    /** [factor] scales the amount and every nutrient: 2.0 doubles the entry. */
+    fun rescaleLog(log: FoodLogEntity, factor: Double) {
+        if (factor <= 0.0 || factor == 1.0) return
+        viewModelScope.launch {
+            repo.updateLog(log.scaledBy(factor))
+            say("Updated ${log.labelSnapshot}") { viewModelScope.launch { repo.updateLog(log) } }
         }
     }
 
     fun deleteLog(log: FoodLogEntity) {
         viewModelScope.launch {
             repo.deleteLog(log)
+            say("Removed ${log.labelSnapshot}") { viewModelScope.launch { repo.restoreLog(log) } }
         }
     }
 
@@ -358,7 +373,7 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         val next = !dashboardState.value.isMaintenanceDay
         viewModelScope.launch {
             repo.toggleMaintenanceDay(dateIso, next)
-            _messages.tryEmit(if (next) "Maintenance Day active — no guilt!" else "Back to daily target")
+            say(if (next) "Maintenance day on" else "Back to daily target")
         }
     }
 
@@ -370,10 +385,10 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             if (food.id == 0L) {
                 repo.saveFood(food)
-                _messages.tryEmit("Added ${food.displayName()}")
+                say("Added ${food.displayName()}")
             } else {
                 repo.updateFoodWithRetroactivePolicy(food, oldDefaultPortionLabel, policy)
-                _messages.tryEmit("Updated ${food.displayName()}")
+                say("Updated ${food.displayName()}")
             }
         }
     }
@@ -381,7 +396,7 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
     fun deleteFood(food: FoodItemEntity) {
         viewModelScope.launch {
             repo.deleteFood(food)
-            _messages.tryEmit("Deleted ${food.displayName()}")
+            say("Deleted ${food.displayName()}")
         }
     }
 
@@ -394,9 +409,9 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 repo.createBatchCookRecipe(name, cookedYieldGrams, ingredients)
             }.onSuccess {
-                _messages.tryEmit("Saved batch recipe: $name")
+                say("Saved batch recipe: $name")
             }.onFailure {
-                _messages.tryEmit(it.message ?: "Failed to save recipe")
+                say(it.message ?: "Failed to save recipe")
             }
         }
     }
@@ -407,23 +422,33 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 repo.savePresetFromLogs(name, logs)
             }.onSuccess {
-                _messages.tryEmit("Saved preset: $name")
+                say("Saved preset: $name")
             }.onFailure {
-                _messages.tryEmit(it.message ?: "No food items to save as preset")
+                say(it.message ?: "No food items to save as preset")
             }
         }
     }
 
     fun logPreset(preset: MealPresetEntity, multiplier: Double) {
-        val dateIso = LogicalDateCalculator.formatIso(_selectedDate.value)
+        val date = _selectedDate.value
         viewModelScope.launch {
-            repo.logMealPreset(preset.id, dateIso, multiplier)
-            _messages.tryEmit("Logged ${preset.name} (${multiplier}x)")
+            val expected = repo.getPresetItems(preset.id).size
+            val ids = repo.logMealPreset(preset.id, LogicalDateCalculator.formatIso(date), multiplier)
+            val missing = expected - ids.size
+            when {
+                ids.isEmpty() -> say("${preset.name} has no foods left, they were deleted")
+                missing > 0 -> say("Logged ${preset.name}${dayNote(date)} without $missing deleted foods", undoLogs(ids))
+                else -> say("Logged ${preset.name}${dayNote(date)}", undoLogs(ids))
+            }
         }
     }
 
     fun deletePreset(preset: MealPresetEntity) {
-        viewModelScope.launch { repo.deleteMealPreset(preset) }
+        viewModelScope.launch {
+            val items = repo.getPresetItems(preset.id)
+            repo.deleteMealPreset(preset)
+            say("Deleted preset ${preset.name}") { viewModelScope.launch { repo.restoreMealPreset(preset, items) } }
+        }
     }
 
     // Barcode scanning
@@ -452,25 +477,16 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun saveScannedFoodAndLog(food: FoodItemEntity, gramsToLog: Double) {
-        val dateIso = LogicalDateCalculator.formatIso(_selectedDate.value)
+        val date = _selectedDate.value
         viewModelScope.launch {
-            val savedId = if (food.id == 0L) repo.saveFood(food) else {
-                repo.saveFood(food)
-                food.id
-            }
-            val savedFood = food.copy(id = savedId)
-            if (gramsToLog > 0.0) {
-                repo.logFood(
-                    food = savedFood,
-                    logicalDate = dateIso,
-                    canonicalGrams = gramsToLog,
-                    inputQuantity = gramsToLog,
-                    unitLabel = "g",
-                    gramsPerUnit = 1.0
-                )
-            }
-            _messages.tryEmit("Saved & logged ${savedFood.displayName()}")
+            val savedFood = food.copy(id = repo.saveFood(food))
             _barcodeState.value = BarcodeUiState.Idle
+            if (gramsToLog > 0.0) {
+                val ids = logGrams(listOf(savedFood to gramsToLog), date)
+                say("Saved and logged ${savedFood.displayName()}${dayNote(date)}", undoLogs(ids))
+            } else {
+                say("Saved ${savedFood.displayName()}")
+            }
         }
     }
 
@@ -480,12 +496,15 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         val kg = UnitConverter.displayToKg(displayValue, settings.value.weightUnitEnum())
         viewModelScope.launch {
             repo.logWeight(LogicalDateCalculator.formatIso(date), kg, note)
-            _messages.tryEmit("Logged weigh-in")
+            say("Logged weigh-in")
         }
     }
 
     fun deleteWeight(entry: WeightEntryEntity) {
-        viewModelScope.launch { repo.deleteWeight(entry) }
+        viewModelScope.launch {
+            repo.deleteWeight(entry)
+            say("Removed weigh-in") { viewModelScope.launch { repo.restoreWeight(entry) } }
+        }
     }
 
     // Reminders
@@ -494,7 +513,7 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
             val id = repo.saveReminder(reminder)
             val saved = reminder.copy(id = if (reminder.id == 0L) id else reminder.id)
             ReminderScheduler.schedule(app, saved)
-            _messages.tryEmit("Reminder saved")
+            say("Reminder saved")
         }
     }
 
@@ -511,15 +530,15 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             ReminderScheduler.cancel(app, reminder.id)
             repo.deleteReminder(reminder)
-            _messages.tryEmit("Reminder deleted")
+            say("Reminder deleted") { saveReminder(reminder) }
         }
     }
 
     // Settings
     fun updateSettings(transform: (AppSettingsEntity) -> AppSettingsEntity) {
-        val next = transform(settings.value)
         viewModelScope.launch {
-            repo.saveSettings(next)
+            repo.updateSettings(transform)
+            syncToday()
         }
     }
 
@@ -529,14 +548,14 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 val json = backupManager.exportToJson()
                 withContext(Dispatchers.IO) {
-                    app.contentResolver.openOutputStream(uri)?.use { out ->
+                    app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("Cannot open output stream")
                 }
             }.onSuccess {
-                _messages.tryEmit("Backup exported successfully")
+                say("Backup exported")
             }.onFailure {
-                _messages.tryEmit("Export failed: ${it.message}")
+                say("Export failed: ${it.message}")
             }
         }
     }
@@ -549,16 +568,18 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
                         input.bufferedReader(Charsets.UTF_8).readText()
                     } ?: error("Cannot read backup file")
                 }
+                val oldReminders = repo.getAllRemindersOnce()
                 val summary = backupManager.importFromJson(json)
+                oldReminders.forEach { ReminderScheduler.cancel(app, it.id) }
                 val reminders = repo.getAllRemindersOnce()
                 ReminderScheduler.rescheduleAll(app, reminders)
                 summary
             }.onSuccess { summary ->
-                _messages.tryEmit(
+                say(
                     "Restored ${summary.foodsRestored} foods, ${summary.logsRestored} logs, ${summary.weightsRestored} weigh-ins"
                 )
             }.onFailure {
-                _messages.tryEmit("Import failed: ${it.message}")
+                say("Import failed: ${it.message}")
             }
         }
     }

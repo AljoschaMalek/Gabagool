@@ -2,7 +2,6 @@ package com.gabagool.app.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,15 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,28 +24,45 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.R
-import com.gabagool.app.domain.EnergyUnit
 import com.gabagool.app.domain.MathExpressionParser
-import com.gabagool.app.domain.TdeeConfidence
 import com.gabagool.app.domain.TrendPoint
 import com.gabagool.app.domain.UnitConverter
 import com.gabagool.app.domain.WeightUnit
 import com.gabagool.app.ui.GabagoolViewModel
-import com.gabagool.app.ui.theme.AmberProtein
-import com.gabagool.app.ui.theme.CyanFiber
-import com.gabagool.app.ui.theme.EmeraldPrimary
-import com.gabagool.app.ui.theme.TextSecondary
+import com.gabagool.app.ui.components.ActionField
+import com.gabagool.app.ui.components.BigFigure
+import com.gabagool.app.ui.components.FactRow
+import com.gabagool.app.ui.components.FactsLabel
+import com.gabagool.app.ui.components.LedgerRow
+import com.gabagool.app.ui.components.Rule
+import com.gabagool.app.ui.components.SwipeToRemove
+import com.gabagool.app.ui.theme.Hairline
+import com.gabagool.app.ui.theme.Ink
+import com.gabagool.app.ui.theme.InkSoft
+import com.gabagool.app.ui.theme.LabelPaper
+import com.gabagool.app.ui.theme.OverRed
+import com.gabagool.app.ui.theme.Oxblood
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun WeightScreen(viewModel: GabagoolViewModel) {
@@ -65,247 +77,139 @@ fun WeightScreen(viewModel: GabagoolViewModel) {
     var noteInput by remember { mutableStateOf("") }
 
     val latestPoint = analytics.trendPoints.lastOrNull()
+    val tdee = analytics.adaptiveTdee
+    val weightKg = MathExpressionParser.evaluate(weightInput)?.let { UnitConverter.displayToKg(it, weightUnit) }
+    // One slipped decimal point (825 instead of 82.5) would bend the trend for weeks.
+    val isPlausible = weightKg != null && weightKg in 25.0..350.0
+    val save = {
+        val value = MathExpressionParser.evaluate(weightInput)
+        if (value != null && isPlausible) {
+            viewModel.logWeightInDisplayUnit(value, selectedDate, noteInput)
+            weightInput = ""
+            noteInput = ""
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
     ) {
         item {
             Text(
-                text = stringResource(R.string.weight_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                text = "Weigh-in for ${selectedDate.format(rowDate)}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(vertical = 12.dp)
             )
-        }
-
-        // Quick Weigh-In Card
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "${stringResource(R.string.weight_log_entry)} ($selectedDate)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = weightInput,
-                            onValueChange = { weightInput = it },
-                            label = { Text("Weight (${weightUnit.symbol})") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                val value = MathExpressionParser.evaluate(weightInput) ?: return@Button
-                                viewModel.logWeightInDisplayUnit(value, selectedDate, noteInput)
-                                weightInput = ""
-                                noteInput = ""
-                            },
-                            enabled = (MathExpressionParser.evaluate(weightInput) ?: 0.0) > 0.0
-                        ) {
-                            Text(stringResource(R.string.action_save))
-                        }
-                    }
-                    OutlinedTextField(
-                        value = noteInput,
-                        onValueChange = { noteInput = it },
-                        label = { Text("Optional note (e.g. salty dinner, post-run)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-
-        // Metrics Row
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MetricTile(
-                    title = stringResource(R.string.weight_trend_label),
-                    value = latestPoint?.let { UnitConverter.formatWeight(it.trendWeightKg, weightUnit) } ?: "—",
-                    accent = EmeraldPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    title = stringResource(R.string.weight_latest_label),
-                    value = latestPoint?.let { UnitConverter.formatWeight(it.rawWeightKg, weightUnit) } ?: "—",
-                    accent = CyanFiber,
-                    modifier = Modifier.weight(1f)
+            ActionField(
+                value = weightInput,
+                onValueChange = { weightInput = it },
+                placeholder = "Weight in ${weightUnit.symbol}",
+                actionLabel = stringResource(R.string.action_save),
+                actionEnabled = isPlausible,
+                onAction = save,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() })
+            )
+            if (weightKg != null && !isPlausible) {
+                Text(
+                    text = "That doesn't look like a body weight in ${weightUnit.symbol}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OverRed,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
+            if (weightInput.isNotBlank()) {
+                OutlinedTextField(
+                    value = noteInput,
+                    onValueChange = { noteInput = it },
+                    label = { Text("Note (salty dinner, post-run)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
         }
 
-        // Adaptive TDEE Card
         item {
-            val tdee = analytics.adaptiveTdee
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.weight_tdee_label),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (tdee.confidence != TdeeConfidence.INSUFFICIENT) {
-                            Text(
-                                text = "${tdee.confidence.name} confidence",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AmberProtein
-                            )
-                        }
-                    }
-
-                    if (tdee.estimatedTdeeKcal != null) {
-                        Text(
-                            text = UnitConverter.formatEnergy(tdee.estimatedTdeeKcal.toDouble(), energyUnit) + " / day",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = EmeraldPrimary
-                        )
-                        val deltaDisplay = tdee.trendDeltaKgPerWeek?.let { kgPerWk ->
-                            val converted = UnitConverter.kgToDisplay(kgPerWk, weightUnit)
-                            String.format(Locale.US, "%+.2f %s/wk", converted, weightUnit.symbol)
-                        } ?: ""
-                        Text(
-                            text = "Trend: $deltaDisplay · Avg intake: ${tdee.avgDailyIntakeKcal} kcal (${tdee.validIntakeDays} logged days / ${tdee.spanDays}d span)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            FactsLabel(title = stringResource(R.string.facts_weight_title)) {
+                Rule(10.dp, Modifier.padding(top = 6.dp))
+                BigFigure(
+                    name = stringResource(R.string.weight_trend_label),
+                    value = latestPoint?.let { UnitConverter.formatWeight(it.trendWeightKg, weightUnit) } ?: "–",
+                    size = 44
+                )
+                Rule(5.dp)
+                FactRow(
+                    name = stringResource(R.string.weight_latest_label),
+                    amount = latestPoint?.let { UnitConverter.formatWeight(it.rawWeightKg, weightUnit) } ?: "–"
+                )
+                FactRow(
+                    name = "Change per week",
+                    amount = tdee.trendDeltaKgPerWeek?.let {
+                        String.format(Locale.US, "%+.2f %s", UnitConverter.kgToDisplay(it, weightUnit), weightUnit.symbol)
+                    } ?: "–"
+                )
+                FactRow(
+                    name = stringResource(R.string.weight_tdee_label),
+                    amount = tdee.estimatedTdeeKcal?.let { UnitConverter.formatEnergy(it.toDouble(), energyUnit) } ?: "–",
+                    strong = true
+                )
+                FactRow(
+                    name = "Average eaten",
+                    amount = tdee.avgDailyIntakeKcal?.let { UnitConverter.formatEnergy(it.toDouble(), energyUnit) } ?: "–",
+                    rule = false
+                )
+                Rule(5.dp)
+                Text(
+                    text = if (tdee.estimatedTdeeKcal != null) {
+                        "${tdee.confidence.name.lowercase().replaceFirstChar { it.uppercase() }} confidence, " +
+                            "from ${tdee.validIntakeDays} logged days over ${tdee.spanDays}."
                     } else {
-                        Text(
-                            text = stringResource(R.string.weight_tdee_insufficient),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                        stringResource(R.string.weight_tdee_insufficient)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                if (analytics.trendPoints.size >= 2) {
+                    WeightTrendChart(points = analytics.trendPoints.takeLast(45), weightUnit = weightUnit)
                 }
             }
         }
 
-        // Gap-Safe Trend Chart
-        if (analytics.trendPoints.size >= 2) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Smoothed Trend (solid) vs. Raw Scale (dots)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        WeightTrendChart(
-                            points = analytics.trendPoints.takeLast(45),
-                            weightUnit = weightUnit
-                        )
-                        Text(
-                            text = stringResource(R.string.weight_gap_note),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        // History Header
         item {
             Text(
-                text = "History (${analytics.entries.size})",
+                text = "Weigh-ins (${analytics.entries.size})",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)
             )
         }
 
         if (analytics.entries.isEmpty()) {
             item {
                 Text(
-                    text = "No weigh-ins logged yet. Skipped days are completely fine—log whenever you step on the scale.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "None yet. Step on the scale whenever you like, skipped days are fine.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSoft
                 )
             }
-        } else {
-            items(analytics.entries, key = { it.id }) { entry ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.dateIso, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                text = UnitConverter.formatWeight(entry.weightKg, weightUnit),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (!entry.note.isNullOrBlank()) {
-                                Text(entry.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        IconButton(onClick = { viewModel.deleteWeight(entry) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
+        }
+        items(analytics.entries, key = { it.id }) { entry ->
+            SwipeToRemove(onRemove = { viewModel.deleteWeight(entry) }) {
+                LedgerRow(
+                    name = runCatching { LocalDate.parse(entry.dateIso).format(rowDate) }.getOrDefault(entry.dateIso),
+                    subline = entry.note,
+                    figure = UnitConverter.formatWeight(entry.weightKg, weightUnit),
+                    onClick = null
+                )
             }
         }
-
-        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
-@Composable
-private fun MetricTile(
-    title: String,
-    value: String,
-    accent: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = accent)
-        }
-    }
-}
+private val rowDate: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 
 @Composable
 private fun WeightTrendChart(
@@ -325,19 +229,38 @@ private fun WeightTrendChart(
     val startDate = points.first().date
     val totalDays = ChronoUnit.DAYS.between(startDate, points.last().date).coerceAtLeast(1L).toFloat()
 
+    val rawKg = points.map { it.rawWeightKg }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text("Trend line, scale readings as dots", style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = "${UnitConverter.formatWeight(rawKg.min(), weightUnit)} to ${UnitConverter.formatWeight(rawKg.max(), weightUnit)}",
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(180.dp)
+            .height(170.dp)
             .padding(vertical = 8.dp)
+            .semantics {
+                contentDescription = "Weight from ${UnitConverter.formatWeight(points.first().trendWeightKg, weightUnit)} " +
+                    "to ${UnitConverter.formatWeight(points.last().trendWeightKg, weightUnit)}"
+            }
     ) {
-        val w = size.width
+        // Leaves room for the dots, which sit right on the edges for the first and last weigh-in.
+        val inset = 4.dp.toPx()
+        val w = size.width - 2 * inset
         val h = size.height
         val dashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
 
         fun xFor(point: TrendPoint): Float {
             val days = ChronoUnit.DAYS.between(startDate, point.date).toFloat()
-            return (days / totalDays) * w
+            return inset + (days / totalDays) * w
         }
 
         fun yFor(kg: Double): Float {
@@ -350,10 +273,10 @@ private fun WeightTrendChart(
         for (i in 0..3) {
             val y = h * (i / 3f)
             drawLine(
-                color = TextSecondary.copy(alpha = 0.15f),
+                color = Hairline,
                 start = Offset(0f, y),
-                end = Offset(w, y),
-                strokeWidth = 1.5f
+                end = Offset(size.width, y),
+                strokeWidth = 1.dp.toPx()
             )
         }
 
@@ -363,28 +286,27 @@ private fun WeightTrendChart(
             val curr = points[i]
             val isLongGap = curr.gapDaysSincePrevious >= 4L
             drawLine(
-                color = EmeraldPrimary,
+                color = Oxblood,
                 start = Offset(xFor(prev), yFor(prev.trendWeightKg)),
                 end = Offset(xFor(curr), yFor(curr.trendWeightKg)),
-                strokeWidth = 5f,
+                strokeWidth = 2.5.dp.toPx(),
                 cap = StrokeCap.Round,
                 pathEffect = if (isLongGap) dashEffect else null
             )
         }
 
-        // Draw dimmed raw weigh-in dots and small trend nodes
         points.forEach { pt ->
-            val x = xFor(pt)
+            drawCircle(color = LabelPaper, radius = 3.dp.toPx(), center = Offset(xFor(pt), yFor(pt.rawWeightKg)))
             drawCircle(
-                color = TextSecondary.copy(alpha = 0.45f),
-                radius = 5.5f,
-                center = Offset(x, yFor(pt.rawWeightKg))
-            )
-            drawCircle(
-                color = EmeraldPrimary,
-                radius = 4f,
-                center = Offset(x, yFor(pt.trendWeightKg))
+                color = Ink,
+                radius = 3.dp.toPx(),
+                center = Offset(xFor(pt), yFor(pt.rawWeightKg)),
+                style = Stroke(1.5.dp.toPx())
             )
         }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(points.first().date.format(rowDate), style = MaterialTheme.typography.bodySmall)
+        Text(points.last().date.format(rowDate), style = MaterialTheme.typography.bodySmall)
     }
 }

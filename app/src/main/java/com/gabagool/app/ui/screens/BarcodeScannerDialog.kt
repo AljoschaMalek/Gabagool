@@ -10,6 +10,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +22,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,10 +38,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,10 +58,23 @@ import com.gabagool.app.R
 import com.gabagool.app.data.db.FoodItemEntity
 import com.gabagool.app.domain.MathExpressionParser
 import com.gabagool.app.ui.BarcodeUiState
+import com.gabagool.app.ui.components.InkButton
+import com.gabagool.app.ui.components.InkOutlineButton
+import com.gabagool.app.ui.components.OutlineWidth
+import com.gabagool.app.ui.theme.Ink
+import com.gabagool.app.ui.theme.LabelPaper
+import com.gabagool.app.ui.theme.Paper
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.launch
 
 @Composable
 fun BarcodeScannerDialog(
@@ -95,8 +110,9 @@ fun BarcodeScannerDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface
+            shape = RectangleShape,
+            border = BorderStroke(OutlineWidth, Ink),
+            color = LabelPaper
         ) {
             Column(
                 modifier = Modifier
@@ -137,14 +153,15 @@ fun BarcodeScannerDialog(
                         } else {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                                colors = CardDefaults.cardColors(containerColor = Paper),
+                            border = BorderStroke(1.dp, Ink)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(stringResource(R.string.scanner_camera_permission))
-                                    Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                                    InkButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
                                         Text(stringResource(R.string.scanner_grant_permission))
                                     }
                                 }
@@ -164,7 +181,7 @@ fun BarcodeScannerDialog(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f)
                             )
-                            Button(
+                            InkButton(
                                 onClick = { onLookupBarcode(manualBarcode) },
                                 enabled = manualBarcode.trim().length >= 6
                             ) {
@@ -193,7 +210,7 @@ fun BarcodeScannerDialog(
                     is BarcodeUiState.Found -> {
                         ScannedFoodReviewForm(
                             initialFood = state.food,
-                            badgeText = if (state.fromLocalDb) "Local DB Match" else "Found via Open Food Facts",
+                            badgeText = if (state.fromLocalDb) "Already in your foods" else "From Open Food Facts",
                             onSaveAndLog = onSaveAndLog,
                             onScanAgain = onReset
                         )
@@ -215,7 +232,7 @@ fun BarcodeScannerDialog(
                                 fiberPer100g = 0.0,
                                 source = "USER"
                             ),
-                            badgeText = "New Local Barcode Item",
+                            badgeText = "New food",
                             onSaveAndLog = onSaveAndLog,
                             onScanAgain = onReset
                         )
@@ -237,7 +254,7 @@ fun BarcodeScannerDialog(
                                 fiberPer100g = 0.0,
                                 source = "USER"
                             ),
-                            badgeText = "Offline Local Entry",
+                            badgeText = "New food",
                             onSaveAndLog = onSaveAndLog,
                             onScanAgain = onReset
                         )
@@ -258,13 +275,13 @@ private fun ScannedFoodReviewForm(
     var name by remember(initialFood) { mutableStateOf(initialFood.nameEn) }
     var brand by remember(initialFood) { mutableStateOf(initialFood.brand.orEmpty()) }
     var aliases by remember(initialFood) { mutableStateOf(initialFood.aliasesCsv) }
-    var kcal by remember(initialFood) { mutableStateOf(initialFood.kcalPer100g.toString()) }
-    var protein by remember(initialFood) { mutableStateOf(initialFood.proteinPer100g.toString()) }
-    var carbs by remember(initialFood) { mutableStateOf(initialFood.carbsPer100g.toString()) }
-    var fat by remember(initialFood) { mutableStateOf(initialFood.fatPer100g.toString()) }
-    var fiber by remember(initialFood) { mutableStateOf(initialFood.fiberPer100g.toString()) }
+    var kcal by remember(initialFood) { mutableStateOf(formatNutrient(initialFood.kcalPer100g)) }
+    var protein by remember(initialFood) { mutableStateOf(formatNutrient(initialFood.proteinPer100g)) }
+    var carbs by remember(initialFood) { mutableStateOf(formatNutrient(initialFood.carbsPer100g)) }
+    var fat by remember(initialFood) { mutableStateOf(formatNutrient(initialFood.fatPer100g)) }
+    var fiber by remember(initialFood) { mutableStateOf(formatNutrient(initialFood.fiberPer100g)) }
     var gramsToLog by remember(initialFood) {
-        mutableStateOf((initialFood.defaultPortionGrams ?: 100.0).toInt().toString())
+        mutableStateOf(formatNutrient(initialFood.defaultPortionGrams ?: 100.0))
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -273,6 +290,13 @@ private fun ScannedFoodReviewForm(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary
         )
+        if (initialFood.source == "OPEN_FOOD_FACTS" && initialFood.kcalPer100g <= 0.0) {
+            Text(
+                text = "This entry has no calories on record. Copy them from the pack before saving.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -301,6 +325,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = kcal,
                 onValueChange = { kcal = it },
+                isError = parseNutrient(kcal) == null,
                 label = { Text("kcal") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -309,6 +334,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = protein,
                 onValueChange = { protein = it },
+                isError = parseNutrient(protein) == null,
                 label = { Text("Prot") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -317,6 +343,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = fiber,
                 onValueChange = { fiber = it },
+                isError = parseNutrient(fiber) == null,
                 label = { Text("Fiber") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -327,6 +354,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = carbs,
                 onValueChange = { carbs = it },
+                isError = parseNutrient(carbs) == null,
                 label = { Text("Carbs") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -335,6 +363,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = fat,
                 onValueChange = { fat = it },
+                isError = parseNutrient(fat) == null,
                 label = { Text("Fat") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -343,6 +372,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = gramsToLog,
                 onValueChange = { gramsToLog = it },
+                isError = parseNutrient(gramsToLog) == null,
                 label = { Text("Log (g)") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -354,28 +384,28 @@ private fun ScannedFoodReviewForm(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
+            InkOutlineButton(
                 onClick = onScanAgain,
                 modifier = Modifier.weight(1f)
             ) {
                 Text("Scan Again")
             }
-            Button(
+            InkButton(
                 onClick = {
                     val updated = initialFood.copy(
                         nameEn = name.trim().ifBlank { "Product ${initialFood.barcode.orEmpty()}" },
                         brand = brand.trim().takeIf { it.isNotBlank() },
                         aliasesCsv = aliases.trim(),
-                        kcalPer100g = MathExpressionParser.evaluate(kcal) ?: 0.0,
-                        proteinPer100g = MathExpressionParser.evaluate(protein) ?: 0.0,
-                        carbsPer100g = MathExpressionParser.evaluate(carbs) ?: 0.0,
-                        fatPer100g = MathExpressionParser.evaluate(fat) ?: 0.0,
-                        fiberPer100g = MathExpressionParser.evaluate(fiber) ?: 0.0
+                        kcalPer100g = parseNutrient(kcal) ?: 0.0,
+                        proteinPer100g = parseNutrient(protein) ?: 0.0,
+                        carbsPer100g = parseNutrient(carbs) ?: 0.0,
+                        fatPer100g = parseNutrient(fat) ?: 0.0,
+                        fiberPer100g = parseNutrient(fiber) ?: 0.0
                     )
-                    val g = MathExpressionParser.evaluate(gramsToLog) ?: 100.0
-                    onSaveAndLog(updated, g)
+                    onSaveAndLog(updated, parseNutrient(gramsToLog) ?: return@InkButton)
                 },
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() &&
+                    listOf(kcal, protein, carbs, fat, fiber, gramsToLog).none { parseNutrient(it) == null },
                 modifier = Modifier.weight(1f)
             ) {
                 Text("Save & Log")
@@ -384,25 +414,54 @@ private fun ScannedFoodReviewForm(
     }
 }
 
+/** Holds what has to be released when the preview goes away. The camera is bound to the activity, not to the dialog. */
+private class CameraSession {
+    val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    val scanner: BarcodeScanner = BarcodeScanning.getClient(
+        // Product codes only: a QR code on the pack is never the barcode we want.
+        BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(
+                Barcode.FORMAT_EAN_13,
+                Barcode.FORMAT_EAN_8,
+                Barcode.FORMAT_UPC_A,
+                Barcode.FORMAT_UPC_E
+            )
+            .build()
+    )
+    val detectedOnce = AtomicBoolean(false)
+    var provider: ProcessCameraProvider? = null
+    var analysis: ImageAnalysis? = null
+    var closed = false
+
+    fun close() {
+        closed = true
+        analysis?.clearAnalyzer()
+        provider?.unbindAll()
+        scanner.close()
+        executor.shutdown()
+    }
+}
+
 @androidx.annotation.OptIn(ExperimentalGetImage::class)
 @Composable
 private fun CameraBarcodePreview(
     onBarcodeDetected: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val executor = remember { Executors.newSingleThreadExecutor() }
-    val detectedOnce = remember { AtomicBoolean(false) }
+    val session = remember { CameraSession() }
+    val currentOnDetected by rememberUpdatedState(onBarcodeDetected)
 
     DisposableEffect(Unit) {
-        onDispose { executor.shutdown() }
+        onDispose { session.close() }
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(240.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .border(OutlineWidth, Ink)
+            .padding(OutlineWidth)
+            .clipToBounds()
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -410,28 +469,31 @@ private fun CameraBarcodePreview(
                 val previewView = PreviewView(ctx)
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 cameraProviderFuture.addListener({
+                    // The dialog may already be gone by the time the camera is ready.
+                    if (session.closed) return@addListener
                     val cameraProvider = cameraProviderFuture.get()
+                    session.provider = cameraProvider
                     val preview = Preview.Builder().build().also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
-                    val scanner = BarcodeScanning.getClient()
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
+                    session.analysis = analysis
 
-                    analysis.setAnalyzer(executor) { imageProxy ->
+                    analysis.setAnalyzer(session.executor) { imageProxy ->
                         val mediaImage = imageProxy.image
-                        if (mediaImage != null && !detectedOnce.get()) {
+                        if (mediaImage != null && !session.detectedOnce.get()) {
                             val input = InputImage.fromMediaImage(
                                 mediaImage,
                                 imageProxy.imageInfo.rotationDegrees
                             )
-                            scanner.process(input)
+                            session.scanner.process(input)
                                 .addOnSuccessListener { barcodes ->
                                     val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
-                                    if (raw != null && detectedOnce.compareAndSet(false, true)) {
+                                    if (raw != null && session.detectedOnce.compareAndSet(false, true)) {
                                         ContextCompat.getMainExecutor(ctx).execute {
-                                            onBarcodeDetected(raw)
+                                            if (!session.closed) currentOnDetected(raw)
                                         }
                                     }
                                 }
@@ -450,9 +512,16 @@ private fun CameraBarcodePreview(
                             analysis
                         )
                     }
-                }, ContextCompat.getMainExecutor(context))
+                }, ContextCompat.getMainExecutor(ctx))
                 previewView
             }
         )
     }
 }
+
+private fun formatNutrient(value: Double): String =
+    BigDecimal(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+/** Empty means zero. Null means the text isn't a usable number. */
+private fun parseNutrient(text: String): Double? =
+    if (text.isBlank()) 0.0 else MathExpressionParser.evaluate(text)?.takeIf { it >= 0.0 }

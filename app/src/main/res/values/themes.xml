@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Gabagool" parent="android:Theme.Material.NoActionBar">
+    <color name="paper">#F6EBDD</color>
+
+    <style name="Theme.Gabagool" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Shown while the app starts, so there is no flash before the first screen. -->
+        <item name="android:windowBackground">@color/paper</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
