@@ -99,6 +99,26 @@ class GabagoolViewModel(application: Application) : AndroidViewModel(application
     val mealPresets: StateFlow<List<MealPresetEntity>> = repo.observeMealPresets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val presetBaseMacros: StateFlow<Map<Long, MacroTotals>> = combine(
+        repo.observeAllPresetItems(),
+        allFoods
+    ) { items, foods ->
+        val foodsById = foods.associateBy { it.id }
+        items.groupBy { it.presetId }.mapValues { (_, presetItems) ->
+            presetItems.fold(MacroTotals()) { acc, item ->
+                val food = foodsById[item.foodId] ?: return@fold acc
+                acc + NutritionCalculator.macrosForGrams(
+                    grams = item.canonicalGrams,
+                    kcalPer100g = food.kcalPer100g,
+                    proteinPer100g = food.proteinPer100g,
+                    carbsPer100g = food.carbsPer100g,
+                    fatPer100g = food.fatPer100g,
+                    fiberPer100g = food.fiberPer100g
+                )
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val reminders: StateFlow<List<ReminderEntity>> = repo.observeAllReminders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

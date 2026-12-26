@@ -256,6 +256,7 @@ class GabagoolRepository(
 
     // Meal presets
     fun observeMealPresets(): Flow<List<MealPresetEntity>> = foodDao.observeMealPresets()
+    fun observeAllPresetItems(): Flow<List<MealPresetItemEntity>> = foodDao.observeAllPresetItems()
 
     suspend fun getPresetItems(presetId: Long): List<MealPresetItemEntity> =
         foodDao.getPresetItems(presetId)

@@ -56,6 +56,7 @@ import com.gabagool.app.data.db.FoodLogEntity
 import com.gabagool.app.data.db.MealPresetEntity
 import com.gabagool.app.domain.EnergyUnit
 import com.gabagool.app.domain.FoodMassUnit
+import com.gabagool.app.domain.MacroTotals
 import com.gabagool.app.domain.MathExpressionParser
 import com.gabagool.app.domain.NutritionCalculator
 import com.gabagool.app.domain.ParsedQuickAdd
@@ -94,6 +95,7 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
     val state by viewModel.dashboardState.collectAsState()
     val allFoods by viewModel.allFoods.collectAsState()
     val mealPresets by viewModel.mealPresets.collectAsState()
+    val presetBaseMacros by viewModel.presetBaseMacros.collectAsState()
     val barcodeState by viewModel.barcodeState.collectAsState()
 
     val today by viewModel.today.collectAsState()
@@ -258,6 +260,7 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
     if (showBarcodeScanner) {
         BarcodeScannerDialog(
             state = barcodeState,
+            energyUnit = energyUnit,
             onLookupBarcode = { viewModel.lookupBarcode(it) },
             onSaveAndLog = { food, grams ->
                 viewModel.saveScannedFoodAndLog(food, grams)
@@ -271,6 +274,7 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
     if (showBowlMode) {
         KitchenScaleBowlDialog(
             allFoods = allFoods,
+            energyUnit = energyUnit,
             rankFoods = { viewModel.rankFoods(it) },
             onDismiss = { showBowlMode = false },
             onLogBowl = { items ->
@@ -299,6 +303,8 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
     if (showPresets) {
         MealPresetsDialog(
             presets = mealPresets,
+            presetBaseMacros = presetBaseMacros,
+            energyUnit = energyUnit,
             hasTodayLogs = state.logs.any { it.foodId != null },
             onLogPreset = { preset, mult ->
                 viewModel.logPreset(preset, mult)
@@ -659,6 +665,7 @@ private fun QuickEstimateDialog(
 @Composable
 private fun KitchenScaleBowlDialog(
     allFoods: List<FoodItemEntity>,
+    energyUnit: EnergyUnit,
     rankFoods: (String) -> List<FoodItemEntity>,
     onDismiss: () -> Unit,
     onLogBowl: (List<Pair<FoodItemEntity, Double>>) -> Unit
@@ -673,6 +680,30 @@ private fun KitchenScaleBowlDialog(
         if (foodQuery.isBlank()) allFoods.take(4) else rankFoods(foodQuery).take(4)
     }
     var selectedFood by remember(matches) { mutableStateOf(matches.firstOrNull()) }
+
+    val pendingReading = MathExpressionParser.evaluate(readingText)
+    val pendingDelta = if (pendingReading != null && pendingReading > lastReading) pendingReading - lastReading else null
+    val pendingMacros = if (selectedFood != null && pendingDelta != null) {
+        NutritionCalculator.macrosForGrams(
+            grams = pendingDelta,
+            kcalPer100g = selectedFood!!.kcalPer100g,
+            proteinPer100g = selectedFood!!.proteinPer100g,
+            carbsPer100g = selectedFood!!.carbsPer100g,
+            fatPer100g = selectedFood!!.fatPer100g,
+            fiberPer100g = selectedFood!!.fiberPer100g
+        )
+    } else null
+
+    val bowlTotals = bowlItems.fold(MacroTotals()) { acc, (food, grams) ->
+        acc + NutritionCalculator.macrosForGrams(
+            grams = grams,
+            kcalPer100g = food.kcalPer100g,
+            proteinPer100g = food.proteinPer100g,
+            carbsPer100g = food.carbsPer100g,
+            fatPer100g = food.fatPer100g,
+            fiberPer100g = food.fiberPer100g
+        )
+    }
 
     LabelDialog(
         onDismissRequest = onDismiss,
@@ -735,7 +766,7 @@ private fun KitchenScaleBowlDialog(
                     )
                     InkButton(
                         onClick = {
-                            val newReading = MathExpressionParser.evaluate(readingText) ?: return@InkButton
+                            val newReading = pendingReading ?: return@InkButton
                             val delta = newReading - lastReading
                             val food = selectedFood ?: return@InkButton
                             if (delta > 0.0) {
@@ -745,21 +776,36 @@ private fun KitchenScaleBowlDialog(
                                 foodQuery = ""
                             }
                         },
-                        enabled = selectedFood != null && ((MathExpressionParser.evaluate(readingText) ?: 0.0) > lastReading)
+                        enabled = selectedFood != null && pendingDelta != null
                     ) {
                         Text(stringResource(R.string.action_add))
                     }
                 }
 
+                if (pendingDelta != null && pendingMacros != null && selectedFood != null) {
+                    Text(
+                        text = "+${pendingDelta.roundToInt()}g ${selectedFood!!.nameEn} → " +
+                            "${UnitConverter.formatEnergy(pendingMacros.kcal, energyUnit)} · " +
+                            "${pendingMacros.proteinG.roundToInt()}g P",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Oxblood
+                    )
+                }
+
                 if (bowlItems.isNotEmpty()) {
                     HorizontalDivider()
                     bowlItems.forEachIndexed { idx, (food, grams) ->
+                        val itemKcal = food.kcalPer100g * grams / 100.0
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${food.nameEn}: +${grams.roundToInt()}g", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                text = "${food.nameEn}: +${grams.roundToInt()}g (${UnitConverter.formatEnergy(itemKcal, energyUnit)})",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
                             TextButton(onClick = {
                                 bowlItems.removeAt(idx)
                                 lastReading = (MathExpressionParser.evaluate(tareText) ?: 0.0) + bowlItems.sumOf { it.second }
@@ -767,6 +813,18 @@ private fun KitchenScaleBowlDialog(
                                 Text("Remove")
                             }
                         }
+                    }
+                    Column {
+                        Rule(5.dp)
+                        FactRow(
+                            name = "Total (${bowlTotals.totalGrams.roundToInt()} g)",
+                            amount = UnitConverter.formatEnergy(bowlTotals.kcal, energyUnit),
+                            strong = true
+                        )
+                        FactRow("Protein", "${bowlTotals.proteinG.roundToInt()}g")
+                        FactRow("Carbs", "${bowlTotals.carbsG.roundToInt()}g")
+                        FactRow("Fat", "${bowlTotals.fatG.roundToInt()}g")
+                        FactRow("Fiber", "${bowlTotals.fiberG.roundToInt()}g", rule = false)
                     }
                 }
             }
@@ -851,6 +909,8 @@ private fun MacroSolverDialog(
 @Composable
 private fun MealPresetsDialog(
     presets: List<MealPresetEntity>,
+    presetBaseMacros: Map<Long, MacroTotals>,
+    energyUnit: EnergyUnit,
     hasTodayLogs: Boolean,
     onLogPreset: (MealPresetEntity, Double) -> Unit,
     onSaveTodayAsPreset: (String) -> Unit,
@@ -886,6 +946,7 @@ private fun MealPresetsDialog(
                     )
                 } else {
                     presets.forEach { preset ->
+                        val base = presetBaseMacros[preset.id]
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = Paper),
@@ -898,7 +959,18 @@ private fun MealPresetsDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(preset.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(preset.name, fontWeight = FontWeight.Medium)
+                                    if (base != null) {
+                                        Text(
+                                            text = "${UnitConverter.formatEnergy(base.kcal * multiplier, energyUnit)} · " +
+                                                "${(base.proteinG * multiplier).roundToInt()}g P · " +
+                                                "${(base.fiberG * multiplier).roundToInt()}g Fib",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InkSoft
+                                        )
+                                    }
+                                }
                                 TextButton(onClick = { onLogPreset(preset, multiplier) }) {
                                     Text("Log ${multiplier}x")
                                 }

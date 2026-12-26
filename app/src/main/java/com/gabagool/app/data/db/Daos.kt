@@ -70,6 +70,9 @@ interface FoodDao {
     suspend fun getPresetItems(presetId: Long): List<MealPresetItemEntity>
 
     @Query("SELECT * FROM meal_preset_items")
+    fun observeAllPresetItems(): Flow<List<MealPresetItemEntity>>
+
+    @Query("SELECT * FROM meal_preset_items")
     suspend fun getAllPresetItemsOnce(): List<MealPresetItemEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

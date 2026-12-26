@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.gabagool.app.R
 import com.gabagool.app.data.db.FoodItemEntity
 import com.gabagool.app.domain.EnergyUnit
+import com.gabagool.app.domain.MacroTotals
 import com.gabagool.app.domain.MathExpressionParser
 import com.gabagool.app.domain.NutritionCalculator
 import com.gabagool.app.domain.RetroactiveUnitPolicy
@@ -70,6 +71,7 @@ import kotlin.math.roundToInt
 fun FoodsScreen(viewModel: GabagoolViewModel) {
     val allFoods by viewModel.allFoods.collectAsState()
     val mealPresets by viewModel.mealPresets.collectAsState()
+    val presetBaseMacros by viewModel.presetBaseMacros.collectAsState()
     val settings by viewModel.settings.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -177,10 +179,12 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
                 }
             }
             items(mealPresets, key = { it.id }) { preset ->
+                val base = presetBaseMacros[preset.id]
                 SwipeToRemove(onRemove = { viewModel.deletePreset(preset) }) {
                     LedgerRow(
                         name = preset.name,
-                        figure = "Log",
+                        subline = base?.let { "${it.proteinG.roundToInt()}g protein · ${it.fiberG.roundToInt()}g fiber" },
+                        figure = base?.let { UnitConverter.energyValue(it.kcal, energyUnit) } ?: "Log",
                         onClick = { viewModel.logPreset(preset, 1.0) },
                         clickLabel = "Log"
                     )
@@ -616,8 +620,27 @@ private fun BatchRecipeDialog(
 
     val totalRawGrams = ingredients.sumOf { it.second }
     val yieldG = MathExpressionParser.evaluate(cookedYieldText)?.takeIf { it > 0.0 } ?: totalRawGrams
-    val totalKcal = ingredients.sumOf { (f, g) -> f.kcalPer100g * g / 100.0 }
-    val totalProtein = ingredients.sumOf { (f, g) -> f.proteinPer100g * g / 100.0 }
+    val potTotals = ingredients.fold(MacroTotals()) { acc, (f, g) ->
+        acc + NutritionCalculator.macrosForGrams(
+            grams = g,
+            kcalPer100g = f.kcalPer100g,
+            proteinPer100g = f.proteinPer100g,
+            carbsPer100g = f.carbsPer100g,
+            fatPer100g = f.fatPer100g,
+            fiberPer100g = f.fiberPer100g
+        )
+    }
+    val pendingRawGrams = MathExpressionParser.evaluate(rawGramsText)?.takeIf { it > 0.0 }
+    val pendingIngMacros = if (pickedFood != null && pendingRawGrams != null) {
+        NutritionCalculator.macrosForGrams(
+            grams = pendingRawGrams,
+            kcalPer100g = pickedFood!!.kcalPer100g,
+            proteinPer100g = pickedFood!!.proteinPer100g,
+            carbsPer100g = pickedFood!!.carbsPer100g,
+            fatPer100g = pickedFood!!.fatPer100g,
+            fiberPer100g = pickedFood!!.fiberPer100g
+        )
+    } else null
 
     LabelDialog(
         onDismissRequest = onDismiss,
@@ -688,25 +711,51 @@ private fun BatchRecipeDialog(
                     }
                 }
 
+                if (pendingRawGrams != null && pendingIngMacros != null && pickedFood != null) {
+                    Text(
+                        text = "${pendingRawGrams.roundToInt()}g ${pickedFood!!.nameEn} → " +
+                            "${UnitConverter.formatEnergy(pendingIngMacros.kcal, energyUnit)} · " +
+                            "${pendingIngMacros.proteinG.roundToInt()}g P",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Oxblood
+                    )
+                }
+
                 if (ingredients.isNotEmpty()) {
                     ingredients.forEachIndexed { idx, (food, grams) ->
+                        val itemKcal = food.kcalPer100g * grams / 100.0
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${food.nameEn} (${grams.roundToInt()}g)", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                text = "${food.nameEn} (${grams.roundToInt()}g · ${UnitConverter.formatEnergy(itemKcal, energyUnit)})",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
                             TextButton(onClick = { ingredients.removeAt(idx) }) { Text("Remove") }
                         }
                     }
                     if (yieldG > 0.0) {
-                        val kcal100 = totalKcal * 100.0 / yieldG
-                        val prot100 = totalProtein * 100.0 / yieldG
-                        Text(
-                            text = "Cooked per 100g: ${UnitConverter.formatEnergy(kcal100, energyUnit)} · ${prot100.roundToInt()}g P (pot: ${yieldG.roundToInt()}g)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Oxblood
-                        )
+                        val scale = 100.0 / yieldG
+                        Column {
+                            Rule(5.dp)
+                            FactRow(
+                                name = "Per 100g cooked",
+                                amount = UnitConverter.formatEnergy(potTotals.kcal * scale, energyUnit),
+                                strong = true
+                            )
+                            FactRow("Protein / 100g", "${(potTotals.proteinG * scale).roundToInt()}g")
+                            FactRow("Carbs / 100g", "${(potTotals.carbsG * scale).roundToInt()}g")
+                            FactRow("Fat / 100g", "${(potTotals.fatG * scale).roundToInt()}g")
+                            FactRow("Fiber / 100g", "${(potTotals.fiberG * scale).roundToInt()}g")
+                            FactRow(
+                                name = "Whole pot (${yieldG.roundToInt()}g)",
+                                amount = UnitConverter.formatEnergy(potTotals.kcal, energyUnit),
+                                rule = false
+                            )
+                        }
                     }
                 }
             }

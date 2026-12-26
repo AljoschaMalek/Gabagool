@@ -55,11 +55,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gabagool.app.R
 import com.gabagool.app.data.db.FoodItemEntity
+import com.gabagool.app.domain.EnergyUnit
 import com.gabagool.app.domain.MathExpressionParser
+import com.gabagool.app.domain.NutritionCalculator
+import com.gabagool.app.domain.UnitConverter
 import com.gabagool.app.ui.BarcodeUiState
+import com.gabagool.app.ui.components.FactRow
 import com.gabagool.app.ui.components.InkButton
 import com.gabagool.app.ui.components.InkOutlineButton
 import com.gabagool.app.ui.components.OutlineWidth
+import com.gabagool.app.ui.components.Rule
 import com.gabagool.app.ui.theme.Ink
 import com.gabagool.app.ui.theme.LabelPaper
 import com.gabagool.app.ui.theme.Paper
@@ -73,10 +78,12 @@ import java.math.RoundingMode
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 @Composable
 fun BarcodeScannerDialog(
     state: BarcodeUiState,
+    energyUnit: EnergyUnit,
     onLookupBarcode: (String) -> Unit,
     onSaveAndLog: (FoodItemEntity, Double) -> Unit,
     onReset: () -> Unit,
@@ -202,6 +209,7 @@ fun BarcodeScannerDialog(
                     is BarcodeUiState.Found -> {
                         ScannedFoodReviewForm(
                             initialFood = state.food,
+                            energyUnit = energyUnit,
                             badgeText = if (state.fromLocalDb) "Already in your foods" else "From Open Food Facts",
                             onSaveAndLog = onSaveAndLog,
                             onScanAgain = onReset
@@ -224,6 +232,7 @@ fun BarcodeScannerDialog(
                                 fiberPer100g = 0.0,
                                 source = "USER"
                             ),
+                            energyUnit = energyUnit,
                             badgeText = "New food",
                             onSaveAndLog = onSaveAndLog,
                             onScanAgain = onReset
@@ -246,6 +255,7 @@ fun BarcodeScannerDialog(
                                 fiberPer100g = 0.0,
                                 source = "USER"
                             ),
+                            energyUnit = energyUnit,
                             badgeText = "New food",
                             onSaveAndLog = onSaveAndLog,
                             onScanAgain = onReset
@@ -260,6 +270,7 @@ fun BarcodeScannerDialog(
 @Composable
 private fun ScannedFoodReviewForm(
     initialFood: FoodItemEntity,
+    energyUnit: EnergyUnit,
     badgeText: String,
     onSaveAndLog: (FoodItemEntity, Double) -> Unit,
     onScanAgain: () -> Unit
@@ -275,6 +286,21 @@ private fun ScannedFoodReviewForm(
     var gramsToLog by remember(initialFood) {
         mutableStateOf(formatNutrient(initialFood.defaultPortionGrams ?: 100.0))
     }
+
+    val kcal100 = parseNutrient(kcal)
+    val prot100 = parseNutrient(protein)
+    val carbs100 = parseNutrient(carbs)
+    val fat100 = parseNutrient(fat)
+    val fiber100 = parseNutrient(fiber)
+    val logGrams = parseNutrient(gramsToLog)
+    val logMacros = NutritionCalculator.macrosForGrams(
+        grams = (logGrams ?: 0.0).coerceAtLeast(0.0),
+        kcalPer100g = kcal100 ?: 0.0,
+        proteinPer100g = prot100 ?: 0.0,
+        carbsPer100g = carbs100 ?: 0.0,
+        fatPer100g = fat100 ?: 0.0,
+        fiberPer100g = fiber100 ?: 0.0
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -317,7 +343,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = kcal,
                 onValueChange = { kcal = it },
-                isError = parseNutrient(kcal) == null,
+                isError = kcal100 == null,
                 label = { Text("kcal") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -326,7 +352,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = protein,
                 onValueChange = { protein = it },
-                isError = parseNutrient(protein) == null,
+                isError = prot100 == null,
                 label = { Text("Prot") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -335,7 +361,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = fiber,
                 onValueChange = { fiber = it },
-                isError = parseNutrient(fiber) == null,
+                isError = fiber100 == null,
                 label = { Text("Fiber") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -346,7 +372,7 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = carbs,
                 onValueChange = { carbs = it },
-                isError = parseNutrient(carbs) == null,
+                isError = carbs100 == null,
                 label = { Text("Carbs") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -355,20 +381,36 @@ private fun ScannedFoodReviewForm(
             OutlinedTextField(
                 value = fat,
                 onValueChange = { fat = it },
-                isError = parseNutrient(fat) == null,
+                isError = fat100 == null,
                 label = { Text("Fat") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
-                value = gramsToLog,
-                onValueChange = { gramsToLog = it },
-                isError = parseNutrient(gramsToLog) == null,
-                label = { Text("Log (g)") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
+        }
+
+        OutlinedTextField(
+            value = gramsToLog,
+            onValueChange = { gramsToLog = it },
+            isError = logGrams == null,
+            label = { Text("Log amount (g)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (logGrams != null && logGrams > 0.0) {
+            Column {
+                Rule(5.dp)
+                FactRow(
+                    name = "Log (${formatNutrient(logGrams)} g)",
+                    amount = UnitConverter.formatEnergy(logMacros.kcal, energyUnit),
+                    strong = true
+                )
+                FactRow("Protein", "${logMacros.proteinG.roundToInt()}g")
+                FactRow("Carbs", "${logMacros.carbsG.roundToInt()}g")
+                FactRow("Fat", "${logMacros.fatG.roundToInt()}g")
+                FactRow("Fiber", "${logMacros.fiberG.roundToInt()}g", rule = false)
+            }
         }
 
         Spacer(Modifier.height(4.dp))
@@ -388,19 +430,19 @@ private fun ScannedFoodReviewForm(
                         nameEn = name.trim().ifBlank { "Product ${initialFood.barcode.orEmpty()}" },
                         brand = brand.trim().takeIf { it.isNotBlank() },
                         aliasesCsv = aliases.trim(),
-                        kcalPer100g = parseNutrient(kcal) ?: 0.0,
-                        proteinPer100g = parseNutrient(protein) ?: 0.0,
-                        carbsPer100g = parseNutrient(carbs) ?: 0.0,
-                        fatPer100g = parseNutrient(fat) ?: 0.0,
-                        fiberPer100g = parseNutrient(fiber) ?: 0.0
+                        kcalPer100g = kcal100 ?: 0.0,
+                        proteinPer100g = prot100 ?: 0.0,
+                        carbsPer100g = carbs100 ?: 0.0,
+                        fatPer100g = fat100 ?: 0.0,
+                        fiberPer100g = fiber100 ?: 0.0
                     )
-                    onSaveAndLog(updated, parseNutrient(gramsToLog) ?: return@InkButton)
+                    onSaveAndLog(updated, logGrams ?: return@InkButton)
                 },
                 enabled = name.isNotBlank() &&
-                    listOf(kcal, protein, carbs, fat, fiber, gramsToLog).none { parseNutrient(it) == null },
+                    listOf(kcal100, prot100, carbs100, fat100, fiber100, logGrams).none { it == null },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Save & Log")
+                Text(if ((logGrams ?: 0.0) > 0.0) "Save & Log" else "Save")
             }
         }
     }
