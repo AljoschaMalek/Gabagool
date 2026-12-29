@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -67,6 +69,8 @@ private fun GabagoolRoot(viewModel: GabagoolViewModel = viewModel()) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(Unit) {
         viewModel.messages.collectLatest { message ->
@@ -108,7 +112,11 @@ private fun GabagoolRoot(viewModel: GabagoolViewModel = viewModel()) {
                         stringResource(R.string.nav_settings)
                     ),
                     selected = selectedTab,
-                    onSelect = { selectedTab = it },
+                    onSelect = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        selectedTab = it
+                    },
                     outlined = false,
                     modifier = Modifier
                         .fillMaxWidth()

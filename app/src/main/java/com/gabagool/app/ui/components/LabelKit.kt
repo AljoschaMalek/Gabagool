@@ -1,8 +1,11 @@
 package com.gabagool.app.ui.components
 
+import android.view.WindowManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,30 +18,38 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +57,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +72,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.gabagool.app.ui.theme.Hairline
 import com.gabagool.app.ui.theme.Ink
 import com.gabagool.app.ui.theme.InkSoft
@@ -222,6 +239,9 @@ fun ActionField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -264,7 +284,11 @@ fun ActionField(
                 .defaultMinSize(minWidth = 84.dp)
                 .background(if (actionEnabled) Oxblood else Hairline)
                 .border(OutlineWidth, Ink)
-                .clickable(enabled = actionEnabled, role = Role.Button, onClick = onAction)
+                .clickable(enabled = actionEnabled, role = Role.Button) {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    onAction()
+                }
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -336,10 +360,19 @@ fun InkButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    dismissKeyboard: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Button(
-        onClick = onClick,
+        onClick = {
+            if (dismissKeyboard) {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+            }
+            onClick()
+        },
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
         shape = RectangleShape,
@@ -369,7 +402,11 @@ fun InkOutlineButton(
     )
 }
 
-/** Material dialog dressed as a label. */
+/**
+ * IME-aware dialog dressed as a label.
+ * Shrinks strictly above the soft keyboard via [imePadding] so all fields remain scrollable
+ * without ever having to lower the keyboard.
+ */
 @Composable
 fun LabelDialog(
     onDismissRequest: () -> Unit,
@@ -378,25 +415,79 @@ fun LabelDialog(
     dismissButton: (@Composable () -> Unit)? = null,
     text: @Composable () -> Unit
 ) {
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.border(OutlineWidth, Ink),
-        shape = RectangleShape,
-        containerColor = LabelPaper,
-        titleContentColor = Ink,
-        textContentColor = Ink,
-        tonalElevation = 0.dp,
-        title = {
-            Column {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                Spacer(Modifier.height(8.dp))
-                Rule(5.dp)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT
+            )
+            @Suppress("DEPRECATION")
+            dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest
+                )
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = RectangleShape,
+                border = BorderStroke(OutlineWidth, Ink),
+                color = LabelPaper,
+                contentColor = Ink
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column {
+                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.height(8.dp))
+                        Rule(5.dp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        text()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        dismissButton?.invoke()
+                        if (dismissButton != null) Spacer(Modifier.width(8.dp))
+                        confirmButton()
+                    }
+                }
             }
-        },
-        text = text,
-        confirmButton = confirmButton,
-        dismissButton = dismissButton
-    )
+        }
+    }
 }
 
 /** Swipe left to remove. Screen readers get the same thing as a named action. */

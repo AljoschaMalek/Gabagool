@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -46,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -119,12 +120,17 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
     val energyUnit = state.settings.energyUnitEnum()
     val massUnit = state.settings.foodMassUnitEnum()
 
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     var editingLog by remember { mutableStateOf<FoodLogEntity?>(null) }
     val logTopMatch = {
         topMatch?.let { food ->
             viewModel.logQuickAdd(quickInput, food, forceGrams)
             quickInput = ""
             forceGrams = false
+            focusManager.clearFocus()
+            keyboardController?.hide()
         }
     }
 
@@ -192,6 +198,8 @@ fun TodayScreen(viewModel: GabagoolViewModel) {
                         viewModel.logQuickAdd(quickInput, food, forceGrams)
                         quickInput = ""
                         forceGrams = false
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
                     }
                 )
             }
@@ -546,12 +554,20 @@ private fun EditLogDialog(
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = {
                     Text(if (log.isQuickEstimate) "Energy (${energyUnit.symbol})" else "Amount (${log.unitLabel})")
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    factor?.let(onRescale)
+                }),
                 singleLine = true,
                 isError = value == null,
                 modifier = Modifier.fillMaxWidth()
@@ -586,14 +602,16 @@ private fun QuickEstimateDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.quick_estimate_title),
         text = {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
                     label = { Text(stringResource(R.string.label_name)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -601,6 +619,7 @@ private fun QuickEstimateDialog(
                     value = kcal,
                     onValueChange = { kcal = it },
                     label = { Text("Energy (${energyUnit.symbol})") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -609,6 +628,7 @@ private fun QuickEstimateDialog(
                         value = protein,
                         onValueChange = { protein = it },
                         label = { Text("Prot (g)") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -616,6 +636,7 @@ private fun QuickEstimateDialog(
                         value = fiber,
                         onValueChange = { fiber = it },
                         label = { Text("Fiber (g)") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -625,6 +646,7 @@ private fun QuickEstimateDialog(
                         value = carbs,
                         onValueChange = { carbs = it },
                         label = { Text("Carbs (g)") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -632,6 +654,11 @@ private fun QuickEstimateDialog(
                         value = fat,
                         onValueChange = { fat = it },
                         label = { Text("Fat (g)") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -710,7 +737,6 @@ private fun KitchenScaleBowlDialog(
         title = stringResource(R.string.bowl_mode_title),
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (bowlItems.isEmpty()) {
@@ -856,7 +882,6 @@ private fun MacroSolverDialog(
         title = stringResource(R.string.solver_title),
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (suggestions.isEmpty()) {
@@ -925,7 +950,6 @@ private fun MealPresetsDialog(
         title = stringResource(R.string.foods_tab_presets),
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

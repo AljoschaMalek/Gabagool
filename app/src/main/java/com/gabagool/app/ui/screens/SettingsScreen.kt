@@ -22,10 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -49,11 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -84,6 +86,8 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
     val settings by viewModel.settings.collectAsState()
     val reminders by viewModel.reminders.collectAsState()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var hasNotificationPermission by remember {
         mutableStateOf(
@@ -199,7 +203,7 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
                         value = dailyKcalText,
                         onValueChange = { dailyKcalText = it },
                         label = { Text("${stringResource(R.string.settings_daily_kcal)} (${energyUnit.symbol})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -207,7 +211,7 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
                         value = maintKcalText,
                         onValueChange = { maintKcalText = it },
                         label = { Text("${stringResource(R.string.settings_maintenance_kcal)} (${energyUnit.symbol})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -217,7 +221,7 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
                         value = proteinText,
                         onValueChange = { proteinText = it },
                         label = { Text(stringResource(R.string.settings_protein_g)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -225,7 +229,7 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
                         value = fiberText,
                         onValueChange = { fiberText = it },
                         label = { Text(stringResource(R.string.settings_fiber_g)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -234,7 +238,11 @@ fun SettingsScreen(viewModel: GabagoolViewModel) {
                     value = rolloverText,
                     onValueChange = { rolloverText = it },
                     label = { Text(stringResource(R.string.settings_rollover_hour)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -417,14 +425,16 @@ private fun ReminderDialog(
         onDismissRequest = onDismiss,
         title = stringResource(if (initial == null) R.string.reminder_add else R.string.reminder_edit),
         text = {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(stringResource(R.string.reminder_title_hint)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -432,6 +442,7 @@ private fun ReminderDialog(
                     value = message,
                     onValueChange = { message = it },
                     label = { Text(stringResource(R.string.reminder_body_hint)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -441,7 +452,7 @@ private fun ReminderDialog(
                         onValueChange = { hourText = it },
                         isError = hour == null,
                         label = { Text("Hour (0-23)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -450,7 +461,11 @@ private fun ReminderDialog(
                         onValueChange = { minuteText = it },
                         isError = minute == null,
                         label = { Text("Min (0-59)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )

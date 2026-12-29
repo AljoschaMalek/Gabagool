@@ -2,6 +2,7 @@ package com.gabagool.app.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -12,6 +13,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +23,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -34,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,13 +52,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gabagool.app.R
@@ -109,157 +122,211 @@ fun BarcodeScannerDialog(
             onReset()
             onDismiss()
         },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .padding(vertical = 16.dp),
-            shape = RectangleShape,
-            border = BorderStroke(OutlineWidth, Ink),
-            color = LabelPaper
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.scanner_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    TextButton(onClick = {
-                        onReset()
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.action_close))
-                    }
-                }
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT
+            )
+            @Suppress("DEPRECATION")
+            dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
 
-                when (state) {
-                    BarcodeUiState.Idle -> {
-                        if (hasCameraPermission) {
-                            CameraBarcodePreview(
-                                onBarcodeDetected = { code -> onLookupBarcode(code) }
-                            )
-                        } else {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Paper),
-                            border = BorderStroke(1.dp, Ink)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    onReset()
+                    onDismiss()
+                }
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = RectangleShape,
+                border = BorderStroke(OutlineWidth, Ink),
+                color = LabelPaper
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.scanner_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            onReset()
+                            onDismiss()
+                        }) {
+                            Text(stringResource(R.string.action_close))
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        when (state) {
+                            BarcodeUiState.Idle -> {
+                                if (hasCameraPermission) {
+                                    CameraBarcodePreview(
+                                        onBarcodeDetected = { code -> onLookupBarcode(code) }
+                                    )
+                                } else {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = Paper),
+                                        border = BorderStroke(1.dp, Ink)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(stringResource(R.string.scanner_camera_permission))
+                                            InkButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                                                Text(stringResource(R.string.scanner_grant_permission))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(stringResource(R.string.scanner_camera_permission))
-                                    InkButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                                        Text(stringResource(R.string.scanner_grant_permission))
+                                    OutlinedTextField(
+                                        value = manualBarcode,
+                                        onValueChange = { manualBarcode = it },
+                                        label = { Text(stringResource(R.string.scanner_manual_ean)) },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Number,
+                                            imeAction = ImeAction.Search
+                                        ),
+                                        keyboardActions = KeyboardActions(onSearch = {
+                                            if (manualBarcode.trim().length >= 6) {
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                                onLookupBarcode(manualBarcode)
+                                            }
+                                        }),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    InkButton(
+                                        onClick = { onLookupBarcode(manualBarcode) },
+                                        enabled = manualBarcode.trim().length >= 6
+                                    ) {
+                                        Text(stringResource(R.string.scanner_lookup))
                                     }
                                 }
                             }
-                        }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = manualBarcode,
-                                onValueChange = { manualBarcode = it },
-                                label = { Text(stringResource(R.string.scanner_manual_ean)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
-                            )
-                            InkButton(
-                                onClick = { onLookupBarcode(manualBarcode) },
-                                enabled = manualBarcode.trim().length >= 6
-                            ) {
-                                Text(stringResource(R.string.scanner_lookup))
+                            is BarcodeUiState.Loading -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(160.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        CircularProgressIndicator()
+                                        Text("Looking up ${state.barcode}…")
+                                    }
+                                }
+                            }
+
+                            is BarcodeUiState.Found -> {
+                                ScannedFoodReviewForm(
+                                    initialFood = state.food,
+                                    energyUnit = energyUnit,
+                                    badgeText = if (state.fromLocalDb) "Already in your foods" else "From Open Food Facts",
+                                    onSaveAndLog = onSaveAndLog,
+                                    onScanAgain = onReset
+                                )
+                            }
+
+                            is BarcodeUiState.NotFound -> {
+                                Text(
+                                    text = "${state.barcode} not found. Add manually:",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                ScannedFoodReviewForm(
+                                    initialFood = FoodItemEntity(
+                                        nameEn = "",
+                                        barcode = state.barcode,
+                                        kcalPer100g = 0.0,
+                                        proteinPer100g = 0.0,
+                                        carbsPer100g = 0.0,
+                                        fatPer100g = 0.0,
+                                        fiberPer100g = 0.0,
+                                        source = "USER"
+                                    ),
+                                    energyUnit = energyUnit,
+                                    badgeText = "New food",
+                                    onSaveAndLog = onSaveAndLog,
+                                    onScanAgain = onReset
+                                )
+                            }
+
+                            is BarcodeUiState.Error -> {
+                                Text(
+                                    text = "Lookup failed (${state.message}). Add manually:",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                ScannedFoodReviewForm(
+                                    initialFood = FoodItemEntity(
+                                        nameEn = "",
+                                        barcode = state.barcode,
+                                        kcalPer100g = 0.0,
+                                        proteinPer100g = 0.0,
+                                        carbsPer100g = 0.0,
+                                        fatPer100g = 0.0,
+                                        fiberPer100g = 0.0,
+                                        source = "USER"
+                                    ),
+                                    energyUnit = energyUnit,
+                                    badgeText = "New food",
+                                    onSaveAndLog = onSaveAndLog,
+                                    onScanAgain = onReset
+                                )
                             }
                         }
-                    }
-
-                    is BarcodeUiState.Loading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CircularProgressIndicator()
-                                Text("Looking up ${state.barcode}…")
-                            }
-                        }
-                    }
-
-                    is BarcodeUiState.Found -> {
-                        ScannedFoodReviewForm(
-                            initialFood = state.food,
-                            energyUnit = energyUnit,
-                            badgeText = if (state.fromLocalDb) "Already in your foods" else "From Open Food Facts",
-                            onSaveAndLog = onSaveAndLog,
-                            onScanAgain = onReset
-                        )
-                    }
-
-                    is BarcodeUiState.NotFound -> {
-                        Text(
-                            text = "${state.barcode} not found. Add manually:",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        ScannedFoodReviewForm(
-                            initialFood = FoodItemEntity(
-                                nameEn = "",
-                                barcode = state.barcode,
-                                kcalPer100g = 0.0,
-                                proteinPer100g = 0.0,
-                                carbsPer100g = 0.0,
-                                fatPer100g = 0.0,
-                                fiberPer100g = 0.0,
-                                source = "USER"
-                            ),
-                            energyUnit = energyUnit,
-                            badgeText = "New food",
-                            onSaveAndLog = onSaveAndLog,
-                            onScanAgain = onReset
-                        )
-                    }
-
-                    is BarcodeUiState.Error -> {
-                        Text(
-                            text = "Lookup failed (${state.message}). Add manually:",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        ScannedFoodReviewForm(
-                            initialFood = FoodItemEntity(
-                                nameEn = "",
-                                barcode = state.barcode,
-                                kcalPer100g = 0.0,
-                                proteinPer100g = 0.0,
-                                carbsPer100g = 0.0,
-                                fatPer100g = 0.0,
-                                fiberPer100g = 0.0,
-                                source = "USER"
-                            ),
-                            energyUnit = energyUnit,
-                            badgeText = "New food",
-                            onSaveAndLog = onSaveAndLog,
-                            onScanAgain = onReset
-                        )
                     }
                 }
             }
@@ -302,6 +369,9 @@ private fun ScannedFoodReviewForm(
         fiberPer100g = fiber100 ?: 0.0
     )
 
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = badgeText,
@@ -319,6 +389,7 @@ private fun ScannedFoodReviewForm(
             value = name,
             onValueChange = { name = it },
             label = { Text(stringResource(R.string.food_name_en)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -327,6 +398,7 @@ private fun ScannedFoodReviewForm(
                 value = brand,
                 onValueChange = { brand = it },
                 label = { Text(stringResource(R.string.food_brand)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -334,6 +406,7 @@ private fun ScannedFoodReviewForm(
                 value = aliases,
                 onValueChange = { aliases = it },
                 label = { Text("Alias") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -345,7 +418,7 @@ private fun ScannedFoodReviewForm(
                 onValueChange = { kcal = it },
                 isError = kcal100 == null,
                 label = { Text("kcal") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -354,7 +427,7 @@ private fun ScannedFoodReviewForm(
                 onValueChange = { protein = it },
                 isError = prot100 == null,
                 label = { Text("Prot") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -363,7 +436,7 @@ private fun ScannedFoodReviewForm(
                 onValueChange = { fiber = it },
                 isError = fiber100 == null,
                 label = { Text("Fiber") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -374,7 +447,7 @@ private fun ScannedFoodReviewForm(
                 onValueChange = { carbs = it },
                 isError = carbs100 == null,
                 label = { Text("Carbs") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -383,7 +456,7 @@ private fun ScannedFoodReviewForm(
                 onValueChange = { fat = it },
                 isError = fat100 == null,
                 label = { Text("Fat") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -394,6 +467,11 @@ private fun ScannedFoodReviewForm(
             onValueChange = { gramsToLog = it },
             isError = logGrams == null,
             label = { Text("Log amount (g)") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+            }),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )

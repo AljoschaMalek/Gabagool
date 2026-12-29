@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,6 +74,9 @@ fun WeightScreen(viewModel: GabagoolViewModel) {
     var weightInput by remember { mutableStateOf("") }
     var noteInput by remember { mutableStateOf("") }
 
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     val latestPoint = analytics.trendPoints.lastOrNull()
     val tdee = analytics.adaptiveTdee
     val weightKg = MathExpressionParser.evaluate(weightInput)?.let { UnitConverter.displayToKg(it, weightUnit) }
@@ -83,6 +88,8 @@ fun WeightScreen(viewModel: GabagoolViewModel) {
             viewModel.logWeightInDisplayUnit(value, selectedDate, noteInput)
             weightInput = ""
             noteInput = ""
+            focusManager.clearFocus()
+            keyboardController?.hide()
         }
     }
 
@@ -120,6 +127,8 @@ fun WeightScreen(viewModel: GabagoolViewModel) {
                     value = noteInput,
                     onValueChange = { noteInput = it },
                     label = { Text("Note") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save() }),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()

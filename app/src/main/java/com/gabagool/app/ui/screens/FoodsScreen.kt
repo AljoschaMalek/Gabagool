@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.FilterChip
@@ -40,7 +40,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gabagool.app.R
@@ -83,6 +86,8 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
     var showCreateRecipe by remember { mutableStateOf(false) }
 
     val energyUnit = settings.energyUnitEnum()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val filteredFoods = remember(allFoods, searchQuery, selectedTab) {
         val ranked = viewModel.rankFoods(searchQuery)
@@ -104,7 +109,11 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
                     stringResource(R.string.foods_tab_presets)
                 ),
                 selected = selectedTab,
-                onSelect = { selectedTab = it },
+                onSelect = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    selectedTab = it
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -153,10 +162,21 @@ fun FoodsScreen(viewModel: GabagoolViewModel) {
                     name = food.displayName(),
                     subline = foodSubline(food),
                     figure = UnitConverter.energyValue(food.kcalPer100g, energyUnit),
-                    onClick = { loggingFood = food },
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        loggingFood = food
+                    },
                     clickLabel = "Log",
                     trailing = {
-                        IconButton(onClick = { editingFood = food }, modifier = Modifier.offset(x = 12.dp)) {
+                        IconButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                editingFood = food
+                            },
+                            modifier = Modifier.offset(x = 12.dp)
+                        ) {
                             Icon(
                                 Icons.Default.Edit,
                                 contentDescription = "Edit ${food.nameEn}",
@@ -291,8 +311,9 @@ private fun QuickPortionLogDialog(
         onDismissRequest = onDismiss,
         title = food.displayName(),
         text = {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (hasPortion) {
@@ -320,6 +341,11 @@ private fun QuickPortionLogDialog(
                     value = quantityText,
                     onValueChange = { quantityText = it },
                     label = { Text(if (usePortion && hasPortion) "Count" else "Grams") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -396,14 +422,16 @@ private fun FoodEditorDialog(
         onDismissRequest = onDismiss,
         title = if (initial == null) stringResource(R.string.food_add_new) else stringResource(R.string.food_edit),
         text = {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = nameEn,
                     onValueChange = { nameEn = it },
                     label = { Text(stringResource(R.string.food_name_en)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -411,6 +439,7 @@ private fun FoodEditorDialog(
                     value = nameDe,
                     onValueChange = { nameDe = it },
                     label = { Text(stringResource(R.string.food_name_de)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -418,6 +447,7 @@ private fun FoodEditorDialog(
                     value = aliases,
                     onValueChange = { aliases = it },
                     label = { Text(stringResource(R.string.food_aliases)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -426,6 +456,7 @@ private fun FoodEditorDialog(
                         value = brand,
                         onValueChange = { brand = it },
                         label = { Text(stringResource(R.string.food_brand)) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -434,7 +465,7 @@ private fun FoodEditorDialog(
                         onValueChange = { barcode = it },
                         label = { Text("EAN") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -446,6 +477,7 @@ private fun FoodEditorDialog(
                         onValueChange = { kcal = it },
                         isError = nutrientOrNull(kcal) == null,
                         label = { Text("kcal") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -454,6 +486,7 @@ private fun FoodEditorDialog(
                         onValueChange = { protein = it },
                         isError = nutrientOrNull(protein) == null,
                         label = { Text("Prot") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -462,6 +495,7 @@ private fun FoodEditorDialog(
                         onValueChange = { fiber = it },
                         isError = nutrientOrNull(fiber) == null,
                         label = { Text("Fiber") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -472,6 +506,7 @@ private fun FoodEditorDialog(
                         onValueChange = { carbs = it },
                         isError = nutrientOrNull(carbs) == null,
                         label = { Text("Carbs") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -480,6 +515,7 @@ private fun FoodEditorDialog(
                         onValueChange = { fat = it },
                         isError = nutrientOrNull(fat) == null,
                         label = { Text("Fat") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -491,6 +527,7 @@ private fun FoodEditorDialog(
                         onValueChange = { portionLabel = it },
                         label = { Text("Default Unit") },
                         placeholder = { Text("scoop, piece") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -499,6 +536,11 @@ private fun FoodEditorDialog(
                         onValueChange = { portionGrams = it },
                         isError = !portionValid,
                         label = { Text("Grams / Unit") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -647,13 +689,13 @@ private fun BatchRecipeDialog(
         title = stringResource(R.string.recipe_new),
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.recipe_name)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -661,6 +703,7 @@ private fun BatchRecipeDialog(
                     value = cookedYieldText,
                     onValueChange = { cookedYieldText = it },
                     label = { Text(stringResource(R.string.recipe_cooked_weight)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
