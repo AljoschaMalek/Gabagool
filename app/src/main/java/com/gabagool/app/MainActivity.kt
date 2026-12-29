@@ -22,8 +22,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,7 +41,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gabagool.app.ui.GabagoolViewModel
 import com.gabagool.app.ui.components.InkTabs
+import com.gabagool.app.ui.components.LocalOverlayHost
 import com.gabagool.app.ui.components.OutlineWidth
+import com.gabagool.app.ui.components.OverlayHostState
 import com.gabagool.app.ui.components.Rule
 import com.gabagool.app.ui.screens.FoodsScreen
 import com.gabagool.app.ui.screens.SettingsScreen
@@ -71,6 +75,7 @@ private fun GabagoolRoot(viewModel: GabagoolViewModel = viewModel()) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val overlayHost = remember { OverlayHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collectLatest { message ->
@@ -93,50 +98,60 @@ private fun GabagoolRoot(viewModel: GabagoolViewModel = viewModel()) {
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Paper,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            Column(
-                Modifier
-                    .background(Paper)
-                    .navigationBarsPadding()
-            ) {
-                Rule(OutlineWidth)
-                InkTabs(
-                    labels = listOf(
-                        stringResource(R.string.nav_today),
-                        stringResource(R.string.nav_foods),
-                        stringResource(R.string.nav_weight),
-                        stringResource(R.string.nav_settings)
-                    ),
-                    selected = selectedTab,
-                    onSelect = {
-                        focusManager.clearFocus()
-                        keyboardController?.hide()
-                        selectedTab = it
-                    },
-                    outlined = false,
+    CompositionLocalProvider(LocalOverlayHost provides overlayHost) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Paper,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    Column(
+                        Modifier
+                            .background(Paper)
+                            .navigationBarsPadding()
+                    ) {
+                        Rule(OutlineWidth)
+                        InkTabs(
+                            labels = listOf(
+                                stringResource(R.string.nav_today),
+                                stringResource(R.string.nav_foods),
+                                stringResource(R.string.nav_weight),
+                                stringResource(R.string.nav_settings)
+                            ),
+                            selected = selectedTab,
+                            onSelect = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                selectedTab = it
+                            },
+                            outlined = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp)
+                        )
+                    }
+                }
+            ) { innerPadding ->
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 60.dp)
-                )
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
+                ) {
+                    when (selectedTab) {
+                        0 -> TodayScreen(viewModel)
+                        1 -> FoodsScreen(viewModel)
+                        2 -> WeightScreen(viewModel)
+                        3 -> SettingsScreen(viewModel)
+                    }
+                }
             }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .imePadding()
-        ) {
-            when (selectedTab) {
-                0 -> TodayScreen(viewModel)
-                1 -> FoodsScreen(viewModel)
-                2 -> WeightScreen(viewModel)
-                3 -> SettingsScreen(viewModel)
+
+            overlayHost.entries.forEach { entry ->
+                key(entry.id) {
+                    entry.content()
+                }
             }
         }
     }

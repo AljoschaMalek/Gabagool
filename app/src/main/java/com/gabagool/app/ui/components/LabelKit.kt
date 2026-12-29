@@ -1,6 +1,6 @@
 package com.gabagool.app.ui.components
 
-import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,11 +46,13 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,7 +61,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,8 +74,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import com.gabagool.app.ui.theme.Hairline
 import com.gabagool.app.ui.theme.Ink
 import com.gabagool.app.ui.theme.InkSoft
@@ -403,9 +402,81 @@ fun InkOutlineButton(
 }
 
 /**
- * IME-aware dialog dressed as a label.
- * Shrinks strictly above the soft keyboard via [imePadding] so all fields remain scrollable
- * without ever having to lower the keyboard.
+ * Hosts modal overlays inside the Activity's own window so [imePadding] and [systemBarsPadding]
+ * always track the real soft keyboard height without Android Dialog-window inset bugs.
+ */
+class OverlayHostState {
+    internal val entries = mutableStateListOf<OverlayEntry>()
+
+    internal fun add(entry: OverlayEntry) {
+        entries.add(entry)
+    }
+
+    internal fun remove(entry: OverlayEntry) {
+        entries.remove(entry)
+    }
+}
+
+internal class OverlayEntry(
+    val id: Any,
+    val content: @Composable () -> Unit
+)
+
+val LocalOverlayHost = staticCompositionLocalOf<OverlayHostState?> { null }
+
+@Composable
+fun ModalOverlay(
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val host = LocalOverlayHost.current
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val currentContent by rememberUpdatedState(content)
+
+    if (host == null) {
+        Dialog(onDismissRequest = onDismissRequest) { content() }
+        return
+    }
+
+    val entry = remember {
+        OverlayEntry(id = Any()) {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+            val dismiss = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                currentOnDismiss()
+            }
+            BackHandler(onBack = dismiss)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = dismiss
+                    )
+                    .systemBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                currentContent()
+            }
+        }
+    }
+
+    DisposableEffect(host, entry) {
+        host.add(entry)
+        onDispose { host.remove(entry) }
+    }
+}
+
+/**
+ * IME-aware modal dialog dressed as a label.
+ * Hosted in the Activity window via [ModalOverlay] so the dialog shrinks strictly above the soft
+ * keyboard and every field stays scrollable and auto-brought into view on IME Next.
  */
 @Composable
 fun LabelDialog(
@@ -415,75 +486,46 @@ fun LabelDialog(
     dismissButton: (@Composable () -> Unit)? = null,
     text: @Composable () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT
-            )
-            @Suppress("DEPRECATION")
-            dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-        Box(
+    ModalOverlay(onDismissRequest = onDismissRequest) {
+        Surface(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismissRequest
-                )
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
+                    onClick = {}
+                ),
+            shape = RectangleShape,
+            border = BorderStroke(OutlineWidth, Ink),
+            color = LabelPaper,
+            contentColor = Ink
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = RectangleShape,
-                border = BorderStroke(OutlineWidth, Ink),
-                color = LabelPaper,
-                contentColor = Ink
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.height(8.dp))
+                    Rule(5.dp)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Column {
-                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                        Spacer(Modifier.height(8.dp))
-                        Rule(5.dp)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        text()
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        dismissButton?.invoke()
-                        if (dismissButton != null) Spacer(Modifier.width(8.dp))
-                        confirmButton()
-                    }
+                    text()
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dismissButton?.invoke()
+                    if (dismissButton != null) Spacer(Modifier.width(8.dp))
+                    confirmButton()
                 }
             }
         }
