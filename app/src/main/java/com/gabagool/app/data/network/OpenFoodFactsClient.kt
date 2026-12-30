@@ -67,12 +67,13 @@ class OpenFoodFactsClient(
         if (status != 1) return BarcodeLookupResult.NotFound
 
         val product = root["product"]?.jsonObject ?: return BarcodeLookupResult.NotFound
-        val nameEn = product.stringOrNull("product_name_en")
-            ?: product.stringOrNull("product_name")
-            ?: product.stringOrNull("product_name_de")
-            ?: "Scanned Product ($barcode)"
         val nameDe = product.stringOrNull("product_name_de")
             ?: product.stringOrNull("product_name")
+        // Prefer the German/native pack name over product_name_en, which is often missing or vandalized on DE barcodes.
+        val primaryName = product.stringOrNull("product_name_de")
+            ?: product.stringOrNull("product_name")
+            ?: product.stringOrNull("product_name_en")
+            ?: "Scanned Product ($barcode)"
         val brand = product.stringOrNull("brands")?.split(",")?.firstOrNull()?.trim()
 
         val nutriments = product["nutriments"]?.jsonObject ?: JsonObject(emptyMap())
@@ -90,7 +91,7 @@ class OpenFoodFactsClient(
         val servingLabel = product.stringOrNull("serving_size")?.take(24)
 
         val food = FoodItemEntity(
-            nameEn = nameEn.trim(),
+            nameEn = primaryName.trim(),
             nameDe = nameDe?.trim(),
             brand = brand?.takeIf { it.isNotBlank() },
             barcode = barcode,

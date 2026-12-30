@@ -177,6 +177,26 @@ class DomainEnginesTest {
     }
 
     @Test
+    fun openFoodFactsClient_prefersGermanNameOverEnglishEditWarText() {
+        val sampleJson = """
+            {
+              "status": 1,
+              "product": {
+                "product_name": "Bio Räucherlachs",
+                "product_name_de": "Bio Räucherlachs",
+                "product_name_en": "Stop adding English and deleting correct data!",
+                "brands": "ALDI",
+                "nutriments": { "energy-kcal_100g": 185, "proteins_100g": 22.0 }
+              }
+            }
+        """.trimIndent()
+        val result = OpenFoodFactsClient().parseOffResponse("2000000000000", sampleJson)
+        val food = (result as BarcodeLookupResult.Found).food
+        assertEquals("Bio Räucherlachs", food.nameEn)
+        assertEquals("Bio Räucherlachs", food.nameDe)
+    }
+
+    @Test
     fun reminderScheduler_respectsWeekdayBitmask() {
         val zone = ZoneId.of("Europe/Berlin")
         // Friday 2026-12-25 10:00 -> weekdays only (Mon..Fri = 31) at 08:00 should jump to Monday 2026-12-28 08:00
